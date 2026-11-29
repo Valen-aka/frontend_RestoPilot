@@ -1,6 +1,50 @@
+interface FranjaBloqueo {
+  inicio: string;
+  fin: string;
+  mesa: number | null;
+  zona?: string | null;
+}
+
+interface PeriodoComparado {
+  inicio: string;
+  fin: string;
+  ventas: number;
+  pedidos: number;
+  reservas: number | null;
+  ticket: number | null;
+  franjas: Record<string, number>;
+  canales: Record<string, number>;
+  platos: Record<string, number>;
+  registros: { id: number; tipo: string; fecha: string; estado: string }[];
+}
+
 export interface ChatReply {
   estado: 'ANSWER' | 'CLARIFICATION_REQUIRED' | 'NO_DATA';
   mensaje: string;
+  restaurantes?: { id: number; nombre: string; motivo?: string | null; hayMas?: boolean }[] | null;
+  avisos?: { tipo: string; minutos: number; venceEn: string; activa: boolean; casos: number[] }[] | null;
+  bloqueos?: {
+    fecha: string;
+    bloqueados: FranjaBloqueo[];
+    cambio: FranjaBloqueo[];
+    reservasExistentes: string[];
+  } | null;
+  comparacion?: {
+    actual: PeriodoComparado;
+    anterior: PeriodoComparado;
+    canal: string | null;
+    almuerzo: boolean;
+  } | null;
+  carrito?: {
+    restauranteId: number;
+    lineas: { platoId: number; nombre: string; cantidad: number; precio: number }[];
+    subtotal: number;
+    pedidoAnteriorId?: number | null;
+    cambios?: string[];
+    puedeCombinar?: boolean;
+    delivery?: { distritos: string[]; direccion: string | null; distrito: string | null;
+      envio: number | null; total: number | null } | null;
+  } | null;
   platos?: {
     id: number;
     nombre: string;
@@ -9,6 +53,9 @@ export interface ChatReply {
     disponible: boolean | null;
     destino: boolean | null;
     motivo: string | null;
+    restauranteId?: number | null;
+    ingredientes?: string | null;
+    alergenos?: string | null;
   }[] | null;
   turno?: { fecha: string; consultadoEn: string } | null;
   pagos?: {

@@ -30,7 +30,7 @@ export class WorkspaceNotificationList {
 export class WorkspaceNotifications {
   readonly historyUrl = input('/operacion/notificaciones');
   readonly open = signal(false);
-  readonly unread = signal(false);
+  readonly unread = signal(0);
   readonly showAlert = signal(false);
   private readonly notifications = inject(NotificacionesStore);
   private readonly session = inject(API_SESSION);
@@ -48,7 +48,7 @@ export class WorkspaceNotifications {
       if (token !== this.sessionToken) {
         this.sessionToken = token;
         this.latestId = undefined;
-        this.unread.set(false);
+        this.unread.set(0);
         this.showAlert.set(false);
         this.open.set(false);
       }
@@ -57,7 +57,9 @@ export class WorkspaceNotifications {
 
       const latest = messages.reduce((max, message) => Math.max(max, message.id), 0);
       if (this.latestId !== undefined && latest > this.latestId && !untracked(this.open)) {
-        this.unread.set(true);
+        const previous = this.latestId;
+        const added = messages.filter(message => message.id > previous).length;
+        this.unread.update(total => total + added);
         this.showAlert.set(true);
       }
       this.latestId = Math.max(this.latestId ?? 0, latest);
@@ -88,7 +90,7 @@ export class WorkspaceNotifications {
       this.close();
       return;
     }
-    this.unread.set(false);
+    this.unread.set(0);
     this.showAlert.set(false);
     this.open.set(true);
     if (this.notifications.state() !== 'loading') this.notifications.load(0);

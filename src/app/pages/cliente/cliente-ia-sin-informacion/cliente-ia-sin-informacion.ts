@@ -1,7 +1,5 @@
 import {Component} from '@angular/core';
-import {FormGroup,ReactiveFormsModule} from '@angular/forms';
-/** Frame: cliente-ia-sin-informacion. Responsable: Alexandra Fong. Implementación pendiente. */
-@Component({selector:'rp-cliente-ia-sin-informacion',imports:[ReactiveFormsModule],templateUrl:'./cliente-ia-sin-informacion.html',styleUrl:'./cliente-ia-sin-informacion.css'})
-export class ClienteIaSinInformacionPage{
- readonly form0=new FormGroup({}); // TODO: campos y validaciones del frame.
-}
+import {ClienteIaPage} from '../cliente-ia/cliente-ia';
+/** Variante de US03: delega en el asistente conversacional integrado. */
+@Component({selector:'rp-cliente-ia-sin-informacion',imports:[ClienteIaPage],templateUrl:'./cliente-ia-sin-informacion.html',styleUrl:'./cliente-ia-sin-informacion.css'})
+export class ClienteIaSinInformacionPage {}

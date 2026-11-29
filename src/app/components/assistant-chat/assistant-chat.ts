@@ -42,6 +42,17 @@ const reportMonthFormat = new Intl.DateTimeFormat('es-PE', {
   styleUrl: './assistant-chat.css',
 })
 export class AssistantChat {
+  sendDeliveryAddress(address: string, district: string): void {
+    const direction = address.trim();
+    if (direction && district) this.send('Dirección ' + direction + ', distrito ' + district);
+  }
+
+  comparisonDifferences(first: Record<string, number>, second: Record<string, number>): { name: string; delta: number }[] {
+    return Array.from(new Set([...Object.keys(first), ...Object.keys(second)])).sort()
+      .map(name => ({ name, delta: (first[name] ?? 0) - (second[name] ?? 0) }))
+      .filter(item => item.delta !== 0);
+  }
+
   paymentMethods(amounts: Record<string, number> | null): [string, number][] {
     return Object.entries(amounts ?? {});
   }
@@ -73,6 +84,7 @@ export class AssistantChat {
 
   readonly embedded = input(false);
   private readonly reportPage = computed(() => this.route().split(/[?#]/, 1)[0] === '/operacion/asistente');
+  private readonly clientAssistantPage = computed(() => this.route().split(/[?#]/, 1)[0] === '/cliente/asistente');
   readonly reportSuggestions = computed(() => {
     if (!this.embedded() && !this.open()) return [];
     const period = reportMonthFormat.format(new Date());
@@ -89,11 +101,8 @@ export class AssistantChat {
   readonly client = computed(() => /^\/cliente(\/|[?#]|$)/.test(this.route()) && activeClientSession(this.session()));
   readonly available = computed(() => {
     if (!environment.assistantApiUrl) return false;
-    if (this.embedded()) return activeOperationSession(this.session());
-    if (this.reportPage()) {
-      const view = this.router.parseUrl(this.route()).queryParamMap.get('vista') ?? '';
-      if (!/^op-ia-(platos|atenciones|demanda|pagos|sin-datos|aclarar|error)$/.test(view)) return false;
-    }
+    if (this.embedded()) return this.client() || activeOperationSession(this.session());
+    if (this.reportPage() || this.clientAssistantPage()) return false;
     return this.client() || /^\/(dueno|operacion)(\/|[?#]|$)/.test(this.route()) && activeOperationSession(this.session());
   });
   readonly restaurants = signal<readonly RestauranteResponse[]>([]);
@@ -115,10 +124,15 @@ export class AssistantChat {
   chooseRestaurant(id: number): void {
     if (this.busy() || !this.restaurants().some(local => local.id === id)) return;
     const question = this.pendingQuestion;
-    this.restaurant.setValue(id);
     this.choosingRestaurant.set(false);
     this.restaurantSearch.reset();
     this.pendingQuestion = '';
+    const local = this.restaurants().find(item => item.id === id);
+    if (local && this.chatId() && this.history() !== null && !question) {
+      this.send('Escoge ' + local.nombre);
+      return;
+    }
+    this.restaurant.setValue(id);
     this.append({ asistente: { estado: 'ANSWER', mensaje: 'Ahora consultamos ' + this.selectedRestaurant()!.nombre + '.' } });
     if (question) this.send(question);
   }

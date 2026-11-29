@@ -1,6 +1,83 @@
 @if (available()) {
   @if (embedded() || open()) {
     <ng-template #orderActions let-reply>
+      @if (reply.platos?.length) {
+        <div class="chat-orders" aria-label="Carta y recomendaciones">
+          @for (dish of reply.platos; track dish.id) {
+            <section class="rp-card chat-order" [attr.aria-label]="dish.nombre">
+              <h4>{{ dish.nombre }}</h4>
+              @if (dish.categoria) { <p>{{ dish.categoria }}</p> }
+              @if (dish.precio != null) { <p>{{ orderMoney.format(dish.precio) }}</p> }
+              @if (dish.disponible != null) { <p>{{ dish.disponible ? 'Disponible' : 'Agotado' }}</p> }
+              @if (dish.motivo) { <p>{{ dish.motivo }}</p> }
+              <details>
+                <summary>Ingredientes y alérgenos</summary>
+                <p>Ingredientes: {{ dish.ingredientes || 'Sin información registrada' }}</p>
+                <p>Alérgenos: {{ dish.alergenos || 'Sin información registrada' }}</p>
+              </details>
+              @if (history() !== null && isLatestReply(reply) && dish.disponible && !busy()
+                    && dish.restauranteId === selectedRestaurant()?.id) {
+                <button mat-stroked-button type="button" (click)="send('Agrega plato #' + dish.id)">Agregar al pedido</button>
+              }
+            </section>
+          }
+        </div>
+      }
+      @if (reply.carrito; as cart) {
+        <section class="rp-card chat-order" aria-label="Carrito">
+          <h4>Carrito</h4>
+          @for (line of cart.lineas; track line.platoId) {
+            <div class="rp-actions">
+              <p>{{ line.cantidad }} × {{ line.nombre }} · {{ orderMoney.format(line.precio) }} por unidad</p>
+              @if (!cart.pedidoAnteriorId && isLatestReply(reply) && !busy() && cart.restauranteId === selectedRestaurant()?.id) {
+                <button mat-button type="button" (click)="send('Agrega plato #' + line.platoId)">Agregar uno</button>
+                <button mat-button type="button" (click)="send('Quita 1 plato #' + line.platoId)">Quitar uno</button>
+              }
+            </div>
+          } @empty { <p>Carrito vacío.</p> }
+          <p>Subtotal: {{ orderMoney.format(cart.subtotal) }}</p>
+          @if (cart.cambios?.length) {
+            <ul>
+              @for (change of cart.cambios; track $index) { <li>{{ change }}</li> }
+            </ul>
+          }
+          @if (cart.pedidoAnteriorId && isLatestReply(reply) && !busy()) {
+            @if (cart.puedeCombinar) {
+              <button mat-stroked-button type="button" (click)="send('Combinar carrito')">Combinar carrito</button>
+              <button mat-stroked-button type="button" (click)="send('Reemplazar carrito')">Reemplazar carrito</button>
+            } @else {
+              <button mat-stroked-button type="button" (click)="send('Usar carrito')">Usar carrito</button>
+            }
+          }
+          @if (cart.delivery; as delivery) {
+            @if (delivery.total !== null) {
+              <p>Dirección: {{ delivery.direccion }}, {{ delivery.distrito }}</p>
+              <p>Envío: {{ orderMoney.format(delivery.envio ?? 0) }}</p>
+              <p><strong>Total: {{ orderMoney.format(delivery.total) }}</strong></p>
+            } @else if (isLatestReply(reply)) {
+              <div class="rp-actions">
+                <label>Dirección <input #deliveryAddress type="text" maxlength="200" autocomplete="street-address" [value]="delivery.direccion ?? ''"></label>
+                <label>Distrito
+                  <select #deliveryDistrict>
+                    @for (district of delivery.distritos; track district) { <option [value]="district">{{ district }}</option> }
+                  </select>
+                </label>
+                <button mat-stroked-button type="button" [disabled]="busy()"
+                  (click)="sendDeliveryAddress(deliveryAddress.value, deliveryDistrict.value)">Cotizar envío</button>
+              </div>
+            }
+          }
+          @if (!cart.pedidoAnteriorId && cart.lineas.length && isLatestReply(reply) && !busy() && cart.restauranteId === selectedRestaurant()?.id) {
+            <button mat-stroked-button type="button" (click)="send('Revisar pedido para recoger')">
+              Revisar pedido para recoger
+            </button>
+            @if (!cart.delivery) {
+              <button mat-stroked-button type="button" (click)="send('Revisar pedido por delivery')">Pedir delivery</button>
+            }
+          }
+        </section>
+      }
+
       @if (reply.restaurantes?.length && history() !== null) {
         <fieldset class="restaurant-suggestions">
           <legend>Elige un restaurante</legend>
@@ -8,6 +85,10 @@
             <button mat-stroked-button type="button" [disabled]="busy()" (click)="selectSuggestedRestaurant(option.nombre)">
               {{ option.nombre }}
             </button>
+            @if (option.motivo) { <p>{{ option.motivo }}</p> }
+          }
+          @if (reply.restaurantes[0].hayMas && isLatestReply(reply)) {
+            <button mat-button type="button" [disabled]="busy()" (click)="send('Muéstrame más')">Mostrar más</button>
           }
         </fieldset>
       }
@@ -90,6 +171,126 @@
       }
     </ng-template>
     <ng-template #adminActions let-reply>
+      @if (reply.avisos?.length) {
+        <section class="rp-card chat-order" aria-label="Avisos operativos">
+          <h4>Avisos operativos</h4>
+          @for (rule of reply.avisos; track rule.tipo) {
+            <p>{{ rule.tipo === 'PEDIDO_DEMORADO' ? 'Pedidos demorados' : 'Reservas próximas' }}
+              · {{ rule.activa ? rule.minutos + ' min · activa hasta ' + rule.venceEn.slice(11, 16) : 'Inactiva' }}</p>
+            @if (rule.activa && isLatestReply(reply) && !busy() && !confirmation()) {
+              <button mat-button type="button"
+                (click)="send(rule.tipo === 'PEDIDO_DEMORADO' ? 'Desactiva avisos de pedidos demorados' : 'Desactiva avisos de reservas próximas')">
+                Desactivar regla
+              </button>
+            }
+            @for (caseId of rule.casos; track caseId) {
+              <button mat-button type="button" [disabled]="busy()"
+                (click)="send((rule.tipo === 'PEDIDO_DEMORADO' ? 'Abre pedido #' : 'Abre reserva #') + caseId)">
+                {{ rule.tipo === 'PEDIDO_DEMORADO' ? 'Abrir pedido' : 'Abrir reserva' }} #{{ caseId }}
+              </button>
+            }
+          }
+        </section>
+      }
+      @if (reply.bloqueos; as schedule) {
+        <section class="rp-card chat-order" aria-label="Bloqueos de reservas">
+          <h4>Bloqueos del {{ schedule.fecha }}</h4>
+          @if (schedule.cambio.length) {
+            <p>Tramos que cambian al confirmar</p>
+            <ul>
+              @for (slot of schedule.cambio; track $index) {
+                <li>{{ slot.inicio.slice(0, 5) }} a {{ slot.fin.slice(0, 5) }}
+                  · {{ slot.zona ? 'Zona ' + slot.zona : slot.mesa === null ? 'Todo el restaurante' : 'Mesa ' + slot.mesa }}</li>
+              }
+            </ul>
+          }
+          <p>{{ schedule.cambio.length ? 'Bloqueos después del cambio' : 'Bloqueos vigentes' }}</p>
+          <ul>
+            @for (slot of schedule.bloqueados; track $index) {
+              <li>{{ slot.inicio.slice(0, 5) }} a {{ slot.fin.slice(0, 5) }}
+                · {{ slot.zona ? 'Zona ' + slot.zona : slot.mesa === null ? 'Todo el restaurante' : 'Mesa ' + slot.mesa }}</li>
+            } @empty { <li>Sin bloqueos.</li> }
+          </ul>
+          @if (schedule.reservasExistentes.length) {
+            <p>Reservas existentes que se conservan</p>
+            <ul>
+              @for (reservation of schedule.reservasExistentes; track reservation) { <li>{{ reservation }}</li> }
+            </ul>
+          }
+        </section>
+      }
+
+      @if (reply.comparacion; as comparison) {
+        <section class="rp-card chat-order" aria-label="Comparación de períodos">
+          <h4>Comparación de períodos</h4>
+          @if (comparison.canal || comparison.almuerzo) {
+            <p>{{ comparison.canal }} @if (comparison.almuerzo) { · Almuerzo, 12:00 a 16:00 }</p>
+          }
+          <p>Diferencia de ventas cobradas: {{ orderMoney.format(comparison.actual.ventas - comparison.anterior.ventas) }}</p>
+          @for (period of [comparison.actual, comparison.anterior]; track $index) {
+            <section>
+              <h5>{{ period.inicio.slice(0, 16).replace('T', ' ') }} a {{ period.fin.slice(0, 16).replace('T', ' ') }}</h5>
+              <p>{{ orderMoney.format(period.ventas) }} cobrados · {{ period.pedidos }} pedidos
+                @if (period.reservas !== null) { · {{ period.reservas }} reservas }
+              </p>
+              <p>Ticket promedio cobrado: {{ period.ticket === null ? 'Sin cobros' : orderMoney.format(period.ticket) }}</p>
+              <details>
+                <summary>Ver desglose</summary>
+                <dl>
+                  <dt>Pedidos por hora</dt>
+                  @for (item of paymentMethods(period.franjas); track item[0]) { <dd>{{ item[0] }} · {{ item[1] }}</dd> }
+                  @empty { <dd>Sin pedidos.</dd> }
+                  <dt>Pedidos por canal</dt>
+                  @for (item of paymentMethods(period.canales); track item[0]) { <dd>{{ item[0] }} · {{ item[1] }}</dd> }
+                  @empty { <dd>Sin pedidos.</dd> }
+                  <dt>Unidades en pedidos entregados</dt>
+                  @for (item of paymentMethods(period.platos); track item[0]) { <dd>{{ item[0] }} · {{ item[1] }}</dd> }
+                  @empty { <dd>Sin entregas.</dd> }
+                </dl>
+              </details>
+              @if (period.registros.length) {
+                <details>
+                  <summary>Ver registros recientes del período</summary>
+                  <ul>
+                    @for (record of period.registros; track record.tipo + record.id) {
+                      <li>{{ record.tipo }} #{{ record.id }} · {{ record.fecha.slice(0, 16).replace('T', ' ') }}
+                        · {{ record.estado.replaceAll('_', ' ').toLowerCase() }}
+                        <button mat-button type="button" [disabled]="busy()"
+                          (click)="send((record.tipo === 'Pedido' ? 'Abre pedido #' : 'Abre reserva #') + record.id)">
+                          Abrir {{ record.tipo.toLowerCase() }} #{{ record.id }}
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                </details>
+              }
+            </section>
+          }
+          <details>
+            <summary>Ver diferencias por hora, canal y plato</summary>
+            <dl>
+              @for (group of [
+                { name: 'Pedidos por hora', first: comparison.actual.franjas, second: comparison.anterior.franjas },
+                { name: 'Pedidos por canal', first: comparison.actual.canales, second: comparison.anterior.canales },
+                { name: 'Unidades por plato', first: comparison.actual.platos, second: comparison.anterior.platos }
+              ]; track group.name) {
+                <dt>{{ group.name }}</dt>
+                @for (difference of comparisonDifferences(group.first, group.second); track difference.name) {
+                  <dd>{{ difference.name }} · {{ difference.delta > 0 ? '+' : '' }}{{ difference.delta }}</dd>
+                } @empty { <dd>Sin diferencias.</dd> }
+              }
+            </dl>
+          </details>
+          @if (isLatestReply(reply) && !busy()) {
+            <div class="rp-actions">
+              <button mat-button type="button" (click)="send('Solo delivery')">Solo delivery</button>
+              <button mat-button type="button" (click)="send('Solo almuerzo')">Solo almuerzo</button>
+              <button mat-button type="button" (click)="send('Sin filtros')">Quitar filtros</button>
+            </div>
+          }
+        </section>
+      }
+
       @if (reply.turno; as shift) {
         <section class="rp-card chat-order" aria-label="Resumen del turno">
           <h4>Resumen del turno · {{ shift.fecha }}</h4>
@@ -183,6 +384,9 @@
               <h4>Reserva #{{ reservation.id }} @if (reservation.cliente) { · {{ reservation.cliente }} }</h4>
               <p>{{ reservation.fecha }} · {{ reservation.hora.slice(0, 5) }} · {{ reservation.personas }} personas</p>
               <p>{{ reservation.estado }}</p>
+              @for (rule of reply.avisos ?? []; track rule.tipo) {
+                @if (rule.tipo === 'RESERVA_PROXIMA' && rule.casos.includes(reservation.id)) { <p><strong>Reserva próxima</strong></p> }
+              }
               @if (reservation.llegada) { <p>Llegada registrada a las {{ reservation.llegada.slice(11, 16) }}</p> }
               @if (isLatestReply(reply) && !confirmation() && !busy()) {
                 <div class="rp-actions">
@@ -207,6 +411,9 @@
           @for (order of reply.pedidos; track order.id) {
             <section class="rp-card chat-order" [attr.aria-label]="'Pedido ' + order.id">
               <h4>Pedido #{{ order.id }}</h4>
+              @for (rule of reply.avisos ?? []; track rule.tipo) {
+                @if (rule.tipo === 'PEDIDO_DEMORADO' && rule.casos.includes(order.id)) { <p><strong>Pedido demorado</strong></p> }
+              }
               @if (order.estado) {
                 <p>{{ order.estado.replaceAll('_', ' ').toLowerCase() }}
                   @if (order.minutosEspera != null) { · {{ order.minutosEspera }} min desde que se creó }

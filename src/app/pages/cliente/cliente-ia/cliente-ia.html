@@ -1,8 +1,13 @@
 <rp-workspace-shell role="client" breadcrumb="Asistente IA">
-  <h1>Asistente IA</h1>
-  @if (available) {
-    <p>Usa la burbuja del asistente para hacer una consulta.</p>
-  } @else {
-    <p role="status">El asistente no está disponible en este entorno.</p>
-  }
+  <section class="ia-page" aria-labelledby="client-assistant-title">
+    <header>
+      <h1 id="client-assistant-title">Un asistente a tu gusto</h1>
+      <p>Consulta la carta, ingredientes, alérgenos y tus pedidos o reservas en lenguaje natural.</p>
+    </header>
+    @if (available) {
+      <rp-assistant-chat [embedded]="true" />
+    } @else {
+      <p role="status">El asistente no está disponible en este entorno.</p>
+    }
+  </section>
 </rp-workspace-shell>

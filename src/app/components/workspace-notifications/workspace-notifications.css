@@ -81,8 +81,14 @@
   position: absolute;
   inset-block-start: .25rem;
   inset-inline-end: .25rem;
-  width: .625rem;
-  height: .625rem;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  display: grid;
+  place-items: center;
+  padding-inline: .125rem;
+  color: white;
+  font-size: .625rem;
+  line-height: 1;
   border: 2px solid var(--rp-surface-raised);
   border-radius: var(--rp-radius-pill);
   background: var(--rp-error);
