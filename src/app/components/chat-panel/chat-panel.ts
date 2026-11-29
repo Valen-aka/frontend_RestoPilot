@@ -1,3 +1,4 @@
+import { AgentAvatar, AgentAvatarState, AgentAvatarVariant } from '../agent-avatar/agent-avatar';
 import { DOCUMENT, KeyValuePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, ElementRef, TemplateRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -27,12 +28,13 @@ let nextPanelId = 0;
 
 @Component({
   selector: 'rp-chat-panel',
-  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, KeyValuePipe, NgTemplateOutlet],
+  imports: [AgentAvatar, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, KeyValuePipe, NgTemplateOutlet],
   templateUrl: './chat-panel.html',
   styleUrl: './chat-panel.css',
 })
 export class ChatPanel {
   readonly title = input('Asistente');
+  readonly avatarVariant = input<AgentAvatarVariant>('client');
   readonly greeting = input('Hola. ¿En qué puedo ayudarte?');
   readonly welcomeTitle = input('Tu carta, conversada.');
   readonly suggestions = input<readonly string[]>([]);
@@ -54,6 +56,13 @@ export class ChatPanel {
   readonly muted = signal(false);
   readonly listening = signal(false);
   private readonly waitingForReply = signal<number | null>(null);
+  readonly avatarState = computed<AgentAvatarState>(() => {
+    if (this.speaking()) return 'speaking';
+    if (this.preparingSpeech() || this.waitingForReply() !== null || this.busy()) return 'thinking';
+    if (this.listening()) return 'listening';
+    if (this.error() || this.voiceError()) return 'error';
+    return 'idle';
+  });
   readonly voiceStatus = computed(() => {
     if (this.speaking()) return 'RestoPilot está hablando';
     if (this.preparingSpeech()) return 'Preparando la voz';

@@ -21,10 +21,10 @@
       </nav>
       <ng-content select="[chat-context]" />
       </div>
+      <ng-content select="[chat-history-panel]" />
       @if (mode() === 'voice') {
-        <section class="voice-stage" aria-label="Conversación por voz"
-          [class.is-listening]="listening()" [class.is-speaking]="speaking()">
-          <div class="voice-avatar"><img src="assets/asistente/mascota.svg" alt="" width="112" height="112"></div>
+        <section class="voice-stage" aria-label="Conversación por voz">
+          <rp-agent-avatar class="voice-avatar" [state]="avatarState()" [variant]="avatarVariant()" />
           <div class="voice-caption">
             <h3>RestoPilot</h3>
             @if (canConverse) {
@@ -32,9 +32,6 @@
             }
           </div>
           @if (canConverse) {
-            @if (!voiceActive() && !voiceError()) {
-              <p>Habla con el asistente. Te responderá en voz alta.</p>
-            }
             <button mat-flat-button class="voice-record" type="button"
               [disabled]="!voiceActive() && (busy() || sendBlocked())" (click)="toggleVoiceConversation()">
               {{ voiceActive() ? 'Terminar conversación' : 'Iniciar conversación' }}
@@ -58,7 +55,7 @@
       <div class="chat-log" role="log" aria-label="Conversación">
         @if (!messages().length && mode() === 'text') {
           <div class="welcome">
-            <span class="welcome-symbol" aria-hidden="true">✦</span>
+            <rp-agent-avatar class="welcome-avatar" [state]="avatarState()" [variant]="avatarVariant()" />
             <h3>{{ welcomeTitle() }}</h3>
             <p>{{ greeting() }}</p>
             @if (suggestions().length) {
@@ -207,12 +204,17 @@
         }
         <ng-content select="[chat-actions]" />
       </div>
+      <ng-content select="[chat-footer-actions]" />
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       @if (voiceError()) { <p class="error" role="alert">{{ voiceError() }}</p> }
       @if (mode() === 'text') {
         <div class="status" role="status" aria-live="polite">
+          @if (messages().length && (busy() || preparingSpeech() || speaking())) {
+            <rp-agent-avatar [state]="avatarState()" [variant]="avatarVariant()" />
+          }
           @if (preparingSpeech()) { <p>Preparando lectura…</p> }
           @if (busy()) { <p>Consultando al asistente…</p> }
+          @if (speaking()) { <p>Leyendo la respuesta…</p> }
         </div>
         @if (speaking() || preparingSpeech()) {
           <button mat-button type="button" (click)="stopSpeaking()">Detener lectura</button>

@@ -2,14 +2,17 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { Router } from '@angular/router';
-import { EMPTY, of } from 'rxjs';
+import { provideRouter, Router, withDisabledInitialNavigation } from '@angular/router';
+import { of } from 'rxjs';
 import { AssistantChat } from '../../src/app/components/assistant-chat/assistant-chat';
 import { API_SESSION } from '../../src/app/core/auth/api-session';
 import { CatalogoService } from '../../src/app/core/services/catalogo.service';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { ChatPanel } from '../../src/app/components/chat-panel/chat-panel';
 import { ChatMessage, ChatReply } from '../../src/app/components/chat-panel/chat-message.model';
+
+@Component({ template: '' })
+class EmptyRoute {}
 
 @Component({
   selector: 'rp-root',
@@ -46,6 +49,7 @@ class ChatPanelFixture {
   readonly visible = signal(true);
   readonly sent: string[] = [];
   constructor() {
+    if (this.wrapper) void inject(Router).navigateByUrl('/cliente');
     (window as unknown as { chatQA: ChatPanelFixture }).chatQA = this;
     if (this.manual && window.speechSynthesis) {
       const update = () => this.voices.set(window.speechSynthesis.getVoices().map(v => `${v.name} (${v.lang})`).join(', '));
@@ -77,8 +81,21 @@ class ChatPanelFixture {
     else request.flush({}, { status: 404, statusText: 'Not Found' });
   }
 
-  prepareReservation(): void {
+  offerReservationTime(): void {
     this.http.expectOne('/api/ia/conversaciones/mensajes').flush({
+      conversacionId: 'reserva-qa',
+      respuesta: {
+        estado: 'CLARIFICATION_REQUIRED',
+        mensaje: 'Tengo estas horas de inicio. ¿Cuál prefieres?',
+        horarios: [{ fecha: '2026-12-02', hora: '20:00:00' }],
+      },
+    });
+  }
+
+  prepareReservation(): void {
+    const request = this.http.expectOne('/api/ia/conversaciones/mensajes?conversacionId=reserva-qa');
+    if (request.request.body.mensaje !== 'Elijo 2026-12-02 20:00') throw new Error('Horario no seleccionado.');
+    request.flush({
       conversacionId: 'reserva-qa', confirmacion: 'confirmar-qa',
       respuesta: { estado: 'ANSWER', mensaje: 'Reserva para cinco a las 20:00.' },
       resumenConfirmacion: 'Reserva para cinco a las 20:00.',
@@ -90,12 +107,34 @@ class ChatPanelFixture {
       .flush({ estado: 'ANSWER', mensaje: 'Reserva #184 registrada.' });
   }
 
+  offerTrackedOrders(): void {
+    this.http.expectOne('/api/ia/conversaciones/mensajes').flush({
+      conversacionId: 'pedidos-qa',
+      respuesta: { estado: 'CLARIFICATION_REQUIRED', mensaje: '¿Cuál de tus pedidos quieres revisar?',
+        pedidos: [
+          { id: 51, restaurante: 'Central', estado: 'LISTO', total: 45, productos: [], cancelable: false },
+          { id: 48, restaurante: 'Central', estado: 'PENDIENTE', total: 40, productos: [], cancelable: false },
+        ] },
+    });
+  }
+
+  resolveTrackedOrder(): void {
+    const request = this.http.expectOne('/api/ia/conversaciones/mensajes?conversacionId=pedidos-qa');
+    if (request.request.body.mensaje !== 'Ver pedido #48') throw new Error('Pedido equivocado.');
+    request.flush({
+      conversacionId: 'pedidos-qa',
+      respuesta: { estado: 'ANSWER', mensaje: 'Tu pedido #48 está pendiente.', pedidoId: 48,
+        pedidos: [{ id: 48, restaurante: 'Central', estado: 'PENDIENTE', total: 40,
+          productos: [{ nombre: 'Chaufa', cantidad: 2 }], cancelable: true }] },
+    });
+  }
+
   verifyRequests(): void { this.http.verify(); }
 }
 
 bootstrapApplication(ChatPanelFixture, { providers: [
   provideHttpClient(), provideHttpClientTesting(),
-  { provide: Router, useValue: { events: EMPTY, url: '/cliente' } },
+  provideRouter([{ path: 'cliente', component: EmptyRoute }], withDisabledInitialNavigation()),
   { provide: API_SESSION, useValue: signal({ subject: 'qa-only', role: 'CLIENTE', accessToken: 'test-not-a-credential', expiresAt: Date.now() + 3_600_000 }) },
   { provide: CatalogoService, useValue: { restaurantes: () => of([{ id: 1, nombre: 'Restaurante de prueba', activo: true }]) } },
 ] }).catch(console.error);

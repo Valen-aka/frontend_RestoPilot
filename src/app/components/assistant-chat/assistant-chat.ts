@@ -1,3 +1,4 @@
+import { AgentAvatar } from '../agent-avatar/agent-avatar';
 import { WorkspaceContext } from '../workspace-shell/workspace-context.service';
 import { ChatPanel } from '../chat-panel/chat-panel';
 import { ChatMessage, ChatReply } from '../chat-panel/chat-message.model';
@@ -20,12 +21,13 @@ import { environment } from '../../../environments/environment';
 import { activeClientSession, activeOperationSession, API_SESSION } from '../../core/auth/api-session';
 
 interface ChatSummary { id: string; titulo: string; actualizadoEn: string; }
-interface ChatTurn { conversacionId: string; respuesta: ChatReply; confirmacion?: string | null; resumenConfirmacion?: string | null; }
+interface ChatTurn { conversacionId: string; respuesta: ChatReply; confirmacion?: string | null; resumenConfirmacion?: string | null; restauranteId?: number | null; }
 interface SavedChat {
   resumen: ChatSummary;
   mensajes: { usuario: string | null; asistente: ChatReply | null }[];
   confirmacion?: string | null;
   resumenConfirmacion?: string | null;
+  restauranteId?: number | null;
 }
 
 const CHAT_TIMEOUT_MS = 60_000;
@@ -35,11 +37,16 @@ const reportMonthFormat = new Intl.DateTimeFormat('es-PE', {
 
 @Component({
   selector: 'rp-assistant-chat',
-  imports: [MatButtonModule, MatFormFieldModule, MatSelectModule, MatInputModule, ReactiveFormsModule, ChatPanel, RouterLink],
+  imports: [AgentAvatar, MatButtonModule, MatFormFieldModule, MatSelectModule, MatInputModule, ReactiveFormsModule, ChatPanel, RouterLink],
   templateUrl: './assistant-chat.html',
   styleUrl: './assistant-chat.css',
 })
 export class AssistantChat {
+  paymentMethods(amounts: Record<string, number> | null): [string, number][] {
+    return Object.entries(amounts ?? {});
+  }
+
+  readonly orderMoney = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' });
   private readonly historyDate = new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeZone: 'America/Lima' });
   readonly workspace = inject(WorkspaceContext);
   readonly administrativeRestaurant = computed(() => {
@@ -61,6 +68,7 @@ export class AssistantChat {
   ), { initialValue: this.router.url });
   private request?: Subscription;
   private contextVersion = 0;
+  private restoringRestaurant = false;
   private readonly audioReset = signal(0);
 
   readonly embedded = input(false);
@@ -123,6 +131,27 @@ export class AssistantChat {
   }
   readonly open = signal(false);
   readonly busy = signal(false);
+  readonly selectedKitchenOrders = signal<readonly number[]>([]);
+  readonly selectedDishes = signal<readonly number[]>([]);
+
+  toggleDish(id: number): void {
+    this.selectedDishes.update(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]);
+  }
+
+  prepareSelectedDishes(available: boolean): void {
+    const ids = this.selectedDishes();
+    if (ids.length) this.send((available ? 'Reactiva platos ' : 'Pausa platos ') + ids.map(id => '#' + id).join(', '));
+  }
+
+  toggleKitchenOrder(id: number): void {
+    this.selectedKitchenOrders.update(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]);
+  }
+
+  prepareSelectedOrders(): void {
+    const ids = this.selectedKitchenOrders();
+    if (ids.length) this.send('Marca los pedidos ' + ids.map(id => '#' + id).join(', ') + ' como listos');
+  }
+
   readonly error = signal('');
   readonly messages = signal<ChatMessage[]>([]);
   readonly chatId = signal<string | null>(null);
@@ -132,11 +161,13 @@ export class AssistantChat {
   readonly historyOpen = signal(false);
   readonly deletePending = signal<string | null>(null);
   readonly audioContext = computed(() =>
-    this.route() + '|' + (this.client() ? this.selectedRestaurantId() : this.administrativeRestaurant()?.id)
+    this.route() + '|' + (this.client() ? null : this.administrativeRestaurant()?.id)
       + '|' + this.audioReset());
   readonly draft = new FormControl('', { nonNullable: true });
   constructor() {
     this.restaurant.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (this.restoringRestaurant) return;
+      this.audioReset.update(version => version + 1);
       this.contextVersion++;
       this.request?.unsubscribe();
       this.busy.set(false);
@@ -237,7 +268,11 @@ export class AssistantChat {
       this.error.set('Revisa tu sesión y el mensaje antes de enviar.');
       return;
     }
-    if (this.client() && this.choosingRestaurant()) {
+    if (this.confirmation() && /^(si )?(confirmo|confirmar|confirma)$/.test(this.normalize(mensaje).replace(/[¡!¿?.,]+/g, " ").replace(/\s+/g, " ").trim())) {
+      this.resolveConfirmation(true);
+      return;
+    }
+    if (this.history() === null && this.client() && this.choosingRestaurant()) {
       const name = this.normalize(mensaje).replace(/^(elige|selecciona|cambia a|quiero)\s+/, '');
       const exact = this.restaurants().filter(local => this.normalize(local.nombre) === name);
       const matches = exact.length ? exact : name.length >= 3
@@ -250,7 +285,7 @@ export class AssistantChat {
         return;
       }
     }
-    if (this.client() && /^(cambiar|elegir|seleccionar) (el )?restaurante[.!?]*$/i.test(mensaje)) {
+    if (this.history() === null && this.client() && /^(cambiar|elegir|seleccionar) (el )?restaurante[.!?]*$/i.test(mensaje)) {
       this.choosingRestaurant.set(true);
       this.pendingQuestion = '';
       return;
@@ -262,6 +297,8 @@ export class AssistantChat {
     const isClient = this.client();
     const restaurantId = isClient ? this.selectedRestaurant()?.id ?? null : this.administrativeRestaurant()!.id;
     const version = this.contextVersion;
+    this.selectedKitchenOrders.set([]);
+    this.selectedDishes.set([]);
     this.error.set('');
     this.busy.set(true);
     this.append({ usuario: mensaje });
@@ -281,6 +318,7 @@ export class AssistantChat {
         if (this.session() !== user || version !== this.contextVersion || this.client() !== isClient) return;
         this.busy.set(false);
         if (turn) {
+          if (isClient && turn.restauranteId != null) this.restoreRestaurant(turn.restauranteId);
           const existing = this.chatId();
           if (!existing) {
             this.chatId.set(turn.conversacionId);
@@ -344,6 +382,17 @@ export class AssistantChat {
     });
   }
 
+  private restoreRestaurant(id: number | null): void {
+    if (!this.client() || this.restaurant.value === id) return;
+    this.restoringRestaurant = true;
+    try {
+      this.restaurant.setValue(id);
+      this.choosingRestaurant.set(false);
+    } finally {
+      this.restoringRestaurant = false;
+    }
+  }
+
   formatHistoryDate(value: string): string {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? '' : this.historyDate.format(date);
@@ -371,6 +420,7 @@ export class AssistantChat {
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: saved => {
           this.chatId.set(saved.resumen.id);
+          this.restoreRestaurant(saved.restauranteId ?? null);
           this.confirmation.set(saved.confirmacion ?? null);
           this.confirmationSummary.set(saved.resumenConfirmacion ?? null);
           this.messages.set(saved.mensajes.flatMap<ChatMessage>(message =>
@@ -399,6 +449,25 @@ export class AssistantChat {
       });
   }
 
+  isLatestReply(reply: ChatReply): boolean {
+    const last = this.messages().at(-1);
+    return last != null && 'asistente' in last && last.asistente === reply;
+  }
+
+  selectReservationTime(date: string, time: string): void {
+    this.send('Elijo ' + date + ' ' + time.slice(0, 5));
+  }
+
+  editConfirmation(panel: ChatPanel): void {
+    panel.setMode('text');
+    this.browser?.requestAnimationFrame(() => this.host.nativeElement.querySelector('textarea')?.focus());
+  }
+
+  selectSuggestedRestaurant(name: string): void {
+    this.choosingRestaurant.set(false);
+    this.send('Escoge ' + name);
+  }
+
   resolveConfirmation(confirm: boolean): void {
     const id = this.chatId();
     const confirmation = this.confirmation();
@@ -417,22 +486,31 @@ export class AssistantChat {
         this.append({ asistente: result ?? { estado: 'ANSWER', mensaje: 'Borrador descartado.' } });
         this.busy.set(false);
       },
-      error: failure => this.historyFailure(failure),
+      error: failure => {
+        if ([400, 404, 409, 410].includes(failure.status)) {
+          this.confirmation.set(null);
+          this.confirmationSummary.set(null);
+        }
+        this.historyFailure(failure);
+      },
     });
   }
 
   private historyFailure(failure: HttpErrorResponse): void {
     this.busy.set(false);
-    this.error.set(failure.error?.mensaje ?? 'No pudimos completar la operación. Vuelve a intentarlo.');
+    this.error.set(failure.error?.mensaje ?? failure.error?.detail ?? 'No pudimos completar la operación. Vuelve a intentarlo.');
   }
 
   resetConversation(): void {
     if (this.busy()) return;
     this.clearConversation();
+    this.restoreRestaurant(null);
     this.draft.reset();
   }
 
   private clearConversation(): void {
+    this.selectedKitchenOrders.set([]);
+    this.selectedDishes.set([]);
     this.audioReset.update(version => version + 1);
     this.chatId.set(null);
     this.confirmation.set(null);

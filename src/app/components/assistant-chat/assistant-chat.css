@@ -18,7 +18,7 @@
   color: var(--rp-primary);
   font-weight: 700;
 }
-.launcher img { vertical-align: middle; margin-inline-start: 8px; }
+.launcher rp-agent-avatar { vertical-align: middle; margin-inline-start: 8px; }
 .launcher:focus-visible { outline: 2px solid var(--rp-primary); outline-offset: 2px; }
 rp-chat-panel {
   width: min(560px, calc(100vw - 2 * var(--assistant-gap)));
@@ -30,7 +30,7 @@ rp-chat-panel {
   .launcher { inset-inline-end: 12px; }
   .launcher span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .launcher { padding-inline: 4px; }
-  .launcher img { margin: 0; }
+  .launcher rp-agent-avatar { margin: 0; }
 }
 .restaurant-picker {
   padding: var(--rp-space-3) var(--rp-space-4) 0;
@@ -53,13 +53,9 @@ rp-chat-panel {
   .restaurant-summary { padding: 8px 16px; }
 }
 
-.launcher img { animation: mascot-float 3.6s ease-in-out infinite; transform-origin: center bottom; }
-.launcher:hover img { animation: mascot-wave .65s ease-in-out; }
 rp-chat-panel { animation: chat-open .28s cubic-bezier(.2,.8,.2,1) both; transform-origin: bottom right; }
-@keyframes mascot-float { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-5px) rotate(3deg); } }
-@keyframes mascot-wave { 25%, 75% { transform: rotate(-10deg); } 50% { transform: rotate(10deg) translateY(-4px); } }
 @keyframes chat-open { from { opacity: 0; transform: translateY(16px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@media (prefers-reduced-motion: reduce) { .launcher img, .launcher:hover img, rp-chat-panel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { rp-chat-panel { animation: none; } }
 
 [chat-context] { flex: 1 1 auto; min-width: 0; }
 .restaurant-summary { min-width: 0; padding: 0; border: 0; justify-content: flex-end; }
@@ -89,6 +85,28 @@ rp-chat-panel.embedded {
 .admin-restaurant strong { color: var(--rp-navy); }
 
 .chat-history, .chat-confirmation { padding: .5rem .75rem; }
-.chat-history { max-height: 12rem; overflow: auto; }
+.chat-history { max-height: min(15rem, 35dvh); overflow: auto; background: var(--rp-surface); border-bottom: 1px solid var(--rp-outline-variant, #d4ded8); }
 .chat-history-row { display: flex; align-items: center; gap: .25rem; flex-wrap: wrap; }
 .chat-confirmation > div { display: flex; gap: .5rem; flex-wrap: wrap; }
+
+.chat-history-header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.chat-history-header h3 { margin: 0; font-size: 1rem; }
+.saved-chat { display: grid; flex: 1; min-width: 8rem; gap: .2rem; text-align: start;
+  padding: .5rem; border: 0; background: transparent; color: inherit; font: inherit;
+  overflow-wrap: anywhere; border-radius: .5rem; cursor: pointer; }
+.saved-chat:hover, .current-chat { background: var(--rp-container); }
+.saved-chat time { color: var(--rp-muted); font-size: .75rem; }
+[chat-context] { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .25rem; }
+[chat-context] .restaurant-summary { flex: 1 1 10rem; }
+
+.restaurant-suggestions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 0; padding: .25rem 0; border: 0; }
+.restaurant-suggestions legend { font-weight: 600; margin-bottom: .25rem; }
+.chat-confirmation { background: var(--rp-surface); border-top: 1px solid var(--rp-outline); }
+.chat-confirmation p { margin: 0 0 .25rem; }
+.reservation-times { max-height: 10rem; overflow: auto; }
+
+.chat-orders { display: grid; gap: .5rem; margin-top: .75rem; }
+.chat-order { padding: .75rem; overflow-wrap: anywhere; }
+.chat-order h4 { margin: 0 0 .25rem; }
+.chat-order ul { margin-block: .5rem; padding-inline-start: 1.5rem; }
+.chat-order .rp-actions { margin-top: .25rem; }

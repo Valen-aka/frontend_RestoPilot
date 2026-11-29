@@ -1,0 +1,27 @@
+:host {
+  display: inline-grid;
+  position: relative;
+  inline-size: var(--agent-avatar-size, 3.5rem);
+  aspect-ratio: 1;
+  flex: none;
+  vertical-align: middle;
+  border-radius: 28%;
+  background:
+    radial-gradient(ellipse 37% 8% at 50% 79%, rgb(7 58 36 / 32%), transparent),
+    radial-gradient(ellipse at 40% 22%, var(--rp-surface-raised), var(--rp-container));
+}
+
+img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform-origin: 50% 79%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :host([data-state='idle']) img { animation: breathe 3.8s ease-in-out infinite; }
+  :host([data-state='speaking']) img { animation: speak .65s ease-in-out infinite alternate; }
+}
+
+@keyframes breathe { 50% { transform: scale(1.025, 1.04) translateY(-1%); } }
+@keyframes speak { to { transform: scale(.98, 1.035) translateY(-1%); } }
