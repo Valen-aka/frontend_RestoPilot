@@ -87,3 +87,8 @@ rp-chat-panel.embedded {
 
 .admin-restaurant { font-size: .8125rem; line-height: 1.4; overflow-wrap: anywhere; padding-inline: 8px; color: var(--rp-muted); }
 .admin-restaurant strong { color: var(--rp-navy); }
+
+.chat-history, .chat-confirmation { padding: .5rem .75rem; }
+.chat-history { max-height: 12rem; overflow: auto; }
+.chat-history-row { display: flex; align-items: center; gap: .25rem; flex-wrap: wrap; }
+.chat-confirmation > div { display: flex; gap: .5rem; flex-wrap: wrap; }

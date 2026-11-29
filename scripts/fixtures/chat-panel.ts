@@ -18,8 +18,8 @@ import { ChatMessage, ChatReply } from '../../src/app/components/chat-panel/chat
     @if (manual) {
       <section aria-label="Prueba manual de voz">
         <h1>Prueba local de voz — Windows y Chrome</h1>
-        <p>Usa Voz, permite el micrófono y dicta. Detén el dictado, edita el texto y envíalo.
-          Después pulsa Escuchar respuesta. La respuesta es fija de prueba, sin Gemini.</p>
+        <p>Abre Voz, inicia la conversación y habla. La respuesta de prueba se reproduce automáticamente.
+          Cuando termine, habla de nuevo. Pulsa Terminar conversación para apagar el micrófono.</p>
         <p role="status">Voces disponibles: {{ voices() || 'Esperando voces del navegador…' }}</p>
       </section>
     }
@@ -55,10 +55,11 @@ class ChatPanelFixture {
     }
   }
   send(text: string): void {
+    this.error.set('');
     this.sent.push(text);
     this.messages.update(messages => [...messages, { usuario: text }]);
     this.busy.set(true);
-    if (this.manual) this.reply('ANSWER', 'Esta es una respuesta de prueba de RestoPilot. Comprueba que puedes escucharla y detener la lectura.');
+    if (this.manual) this.reply('ANSWER', 'Esta es una respuesta de prueba de RestoPilot. Después de esta respuesta, puedes hablar otra vez.');
   }
   reply(estado: ChatReply['estado'], mensaje: string): void {
     this.busy.set(false);
@@ -70,6 +71,25 @@ class ChatPanelFixture {
   resolveRequest(): void {
     this.http.expectOne('/api/ia/cliente/chat').flush({ estado: 'ANSWER', mensaje: 'Respuesta de prueba' });
   }
+  resolveHistory(enabled: boolean): void {
+    const request = this.http.expectOne('/api/ia/conversaciones');
+    if (enabled) request.flush([]);
+    else request.flush({}, { status: 404, statusText: 'Not Found' });
+  }
+
+  prepareReservation(): void {
+    this.http.expectOne('/api/ia/conversaciones/mensajes').flush({
+      conversacionId: 'reserva-qa', confirmacion: 'confirmar-qa',
+      respuesta: { estado: 'ANSWER', mensaje: 'Reserva para cinco a las 20:00.' },
+      resumenConfirmacion: 'Reserva para cinco a las 20:00.',
+    });
+  }
+
+  confirmReservation(): void {
+    this.http.expectOne('/api/ia/conversaciones/reserva-qa/confirmaciones/confirmar-qa')
+      .flush({ estado: 'ANSWER', mensaje: 'Reserva #184 registrada.' });
+  }
+
   verifyRequests(): void { this.http.verify(); }
 }
 

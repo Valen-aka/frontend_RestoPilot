@@ -31,7 +31,11 @@ const server = http.createServer((req, res) => {
     await context.addInitScript(() => {
       window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
       window.SpeechRecognition = class {
-        start() { window.recognitionQA = this; }
+        start() {
+          window.recognitionQA = this;
+          window.recognitionStartsQA = (window.recognitionStartsQA || 0) + 1;
+          this.onstart?.();
+        }
         stop() { this.onend?.(); }
         abort() { window.abortedQA = true; this.onend?.(); }
       };
@@ -65,43 +69,72 @@ const server = http.createServer((req, res) => {
     await expect(send).toBeDisabled();
     await input.fill('   ');
     await expect(send).toBeDisabled();
-    await input.fill('Quiero');
+    await input.fill('Borrador escrito');
     await page.getByRole('button', { name: 'Voz', exact: true }).click();
-    await page.getByRole('button', { name: 'Hablar con el asistente', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Detener dictado', exact: true })).toBeVisible();
-    await expect(input).not.toBeEditable();
-    await page.evaluate(() => window.recognitionQA.onresult({ results: [[{ transcript: 'opciones vegetarianas' }]] }));
-    await expect(send).toBeDisabled();
-    await expect(input).toHaveValue('Quiero opciones vegetarianas');
-    assert.equal(await page.evaluate(() => window.chatQA.sent.length), 0);
-    await page.getByRole('button', { name: 'Detener dictado', exact: true }).click();
-    await expect(input).toBeEditable();
-    await input.fill('Quiero opciones veganas');
-    await expect(send).toBeEnabled();
-    await send.click();
-    assert.deepEqual(await page.evaluate(() => window.chatQA.sent), ['Quiero opciones veganas']);
-    await page.getByText('Consultando al asistente…', { exact: true }).waitFor();
-    await expect(send).toBeDisabled();
-    ok('dictado editable, sin envío automático ni doble envío durante carga');
+    const startVoice = page.getByRole('button', { name: 'Iniciar conversación', exact: true });
+    const endVoice = page.getByRole('button', { name: 'Terminar conversación', exact: true });
+    await expect(startVoice).toBeFocused();
+    await startVoice.click();
+    await expect(page.getByText('Te escucho', { exact: true })).toBeVisible();
+    await expect(input).toHaveCount(0);
+    await page.evaluate(() => {
+      const recognition = window.recognitionQA;
+      recognition.onresult({ results: [
+        Object.assign([{ transcript: 'opciones vegetarianas' }], { isFinal: true }),
+        Object.assign([{ transcript: 'resultado provisional' }], { isFinal: false }),
+      ] });
+      recognition.onend();
+      recognition.onend();
+    });
+    assert.deepEqual(await page.evaluate(() => window.chatQA.sent), ['opciones vegetarianas']);
+    await expect(page.getByText('Pensando', { exact: true })).toBeVisible();
+    await expect(endVoice).toBeEnabled();
+    assert.equal(await page.evaluate(() => window.recognitionStartsQA), 1);
     await page.evaluate(() => window.chatQA.reply('CLARIFICATION_REQUIRED', '¿Qué restricción deseas consultar?'));
     await page.getByText('Necesito una aclaración', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Escuchar respuesta', exact: true }).click();
+    await expect(page.getByText('RestoPilot está hablando', { exact: true })).toBeVisible();
     assert.equal(await page.evaluate(() => window.speechQA.text), '¿Qué restricción deseas consultar?');
+    assert.equal(await page.evaluate(() => window.recognitionStartsQA), 1);
+    await page.evaluate(() => window.speechQA.onend());
+    await expect(page.getByText('Te escucho', { exact: true })).toBeVisible();
+    assert.equal(await page.evaluate(() => window.recognitionStartsQA), 2);
+    await page.evaluate(() => {
+      window.recognitionQA.onresult({ results: [Object.assign([{ transcript: 'opciones veganas' }], { isFinal: true })] });
+      window.recognitionQA.onend();
+    });
+    assert.deepEqual(await page.evaluate(() => window.chatQA.sent), ['opciones vegetarianas', 'opciones veganas']);
+    await endVoice.click();
+    await page.evaluate(() => window.chatQA.reply('NO_DATA', 'Faltan ingredientes registrados.'));
+    await page.getByText('Sin información suficiente', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.speechQA.text), '¿Qué restricción deseas consultar?');
+    ok('conversación envía solo transcripciones finales, lee la respuesta y vuelve a escuchar sin captar su propia voz');
+    await startVoice.click();
+    await page.evaluate(() => window.recognitionQA.onerror({ error: 'not-allowed' }));
+    await page.getByText('No se pudo usar el micrófono. Puedes continuar en Chat.', { exact: true }).waitFor();
+    await expect(startVoice).toBeEnabled();
+    await page.getByRole('button', { name: 'Chat', exact: true }).click();
+    await expect(input).toHaveValue('Borrador escrito');
+    await page.getByRole('button', { name: 'Escuchar respuesta', exact: true }).first().click();
     await expect(page.getByRole('button', { name: 'Detener lectura', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Detener lectura', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Detener lectura', exact: true })).toHaveCount(0);
-    ok('aclaración explícita y lectura que se puede detener');
-    await page.evaluate(() => window.chatQA.reply('NO_DATA', 'Faltan ingredientes registrados.'));
-    await page.getByText('Sin información suficiente', { exact: true }).waitFor();
     await page.evaluate(() => window.chatQA.error.set('No se pudo consultar. Vuelve a enviar el mensaje.'));
     await page.getByRole('alert').waitFor();
-    await input.fill('Mi borrador');
     await page.getByRole('button', { name: 'Voz', exact: true }).click();
-    await page.getByRole('button', { name: 'Hablar con el asistente', exact: true }).click();
-    await page.evaluate(() => window.recognitionQA.onerror());
-    await page.getByText('No se pudo usar el micrófono. Puedes escribir el mensaje.', { exact: true }).waitFor();
-    await expect(input).toHaveValue('Mi borrador');
-    ok('sin datos, error del servicio y rechazo de micrófono conservan la edición');
+    await startVoice.click();
+    await page.evaluate(() => {
+      const recognition = window.recognitionQA;
+      recognition.onresult({ results: [Object.assign([{ transcript: 'consulta pendiente' }], { isFinal: true })] });
+      recognition.onend();
+    });
+    await page.evaluate(() => window.chatQA.reply('ANSWER', 'Audio tardío'));
+    await expect(page.getByText('RestoPilot está hablando', { exact: true })).toBeVisible();
+    const micOpens = await page.evaluate(() => window.recognitionStartsQA);
+    await page.getByRole('button', { name: 'Chat', exact: true }).click();
+    await page.evaluate(() => window.speechQA.onend());
+    assert.equal(await page.evaluate(() => window.recognitionStartsQA), micOpens);
+    await expect(input).toHaveValue('Borrador escrito');
+    ok('el chat conserva el borrador y la lectura manual al volver desde Voz, sin reiniciar audio tardío');
     await page.evaluate(() => {
       window.chatQA.error.set('');
       window.chatQA.reply('ANSWER', 'Respuesta larga '.repeat(60));
@@ -127,8 +160,14 @@ const server = http.createServer((req, res) => {
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Voz', exact: true }).click();
-    await page.getByRole('button', { name: 'Hablar con el asistente', exact: true }).click();
-    await input.press('Escape');
+    for (const [width, height] of [[1440, 900], [390, 844], [320, 640], [640, 320]]) {
+      await page.setViewportSize({ width, height });
+      await expect(startVoice).toBeVisible();
+      await expect.poll(() => page.locator('.panel').evaluate(panel => panel.scrollWidth <= panel.clientWidth + 1)).toBe(true);
+      await page.screenshot({ path: path.join(output, `voz-${width}x${height}.png`) });
+    }
+    await startVoice.click();
+    await endVoice.press('Escape');
     await page.locator('rp-chat-panel').waitFor({ state: 'detached' });
     assert.equal(await page.locator('rp-chat-panel').count(), 0);
     assert(await page.evaluate(() => window.abortedQA && window.cancelledQA));
@@ -137,6 +176,7 @@ const server = http.createServer((req, res) => {
     const launcher = page.getByRole('button', { name: 'Abrir asistente', exact: true });
     await launcher.click();
     await input.waitFor();
+    await page.evaluate(() => window.chatQA.resolveHistory(false));
     await expect(input).toBeFocused();
     await page.getByRole('button', { name: 'Cambiar restaurante', exact: true }).click();
     await page.getByRole('button', { name: 'Restaurante de prueba', exact: true }).click();
@@ -158,13 +198,24 @@ const server = http.createServer((req, res) => {
     await expect(launcher).toBeFocused();
     await launcher.click();
     await expect(input).toHaveValue('Borrador conservado al cerrar');
-    await page.getByRole('button', { name: '＋ Nueva consulta', exact: true }).click();
+    await page.evaluate(() => window.chatQA.resolveHistory(true));
+    await page.getByRole('button', { name: '＋ Nuevo chat', exact: true }).click();
     await page.getByRole('heading', { name: '¿Qué hacemos hoy?', exact: true }).waitFor();
     await expect(input).toHaveValue('');
     await expect(page.getByText('Respuesta de prueba', { exact: true })).toHaveCount(0);
     await page.waitForFunction(() => document.querySelector('.chat-log').scrollTop === 0);
     await page.screenshot({ path: path.join(output, 'chat-integrado-mobile.png') });
     ok('contenedor existente: posición móvil, foco, respuesta, reintento y borrador al reabrir');
+    await input.fill('Reserva para cinco a las ocho');
+    await send.click();
+    await page.evaluate(() => window.chatQA.prepareReservation());
+    await page.getByRole('region', { name: 'Confirmación pendiente' }).getByText('Reserva para cinco a las 20:00.').waitFor();
+    await page.getByRole('button', { name: 'Confirmar', exact: true }).click();
+    await page.evaluate(() => window.chatQA.confirmReservation());
+    await page.getByText('Reserva #184 registrada.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Historial', exact: true }).click();
+    await page.getByRole('button', { name: 'Reserva para cinco a las ocho', exact: true }).waitFor();
+    ok('el contenedor presenta la confirmación, ejecuta el botón y lista el chat guardado');
     await page.evaluate(() => window.chatQA.verifyRequests());
     await context.close();
     const fallback = await browser.newContext();
@@ -179,8 +230,8 @@ const server = http.createServer((req, res) => {
     await other.goto(url);
     await expect(other.getByRole('textbox', { name: 'Mensaje para el asistente' })).toBeVisible();
     await other.getByRole('button', { name: 'Voz', exact: true }).click();
-    await expect(other.getByText('Tu navegador no admite dictado. Puedes continuar en Chat.', { exact: true })).toBeVisible();
-    await expect(other.getByRole('button', { name: 'Hablar con el asistente', exact: true })).toHaveCount(0);
+    await expect(other.getByText('Tu navegador no admite conversaciones por voz. Puedes continuar en Chat.', { exact: true })).toBeVisible();
+    await expect(other.getByRole('button', { name: 'Iniciar conversación', exact: true })).toHaveCount(0);
     await other.getByRole('button', { name: 'Chat', exact: true }).click();
     await other.getByRole('textbox', { name: 'Mensaje para el asistente' }).fill('Consulta escrita');
     await other.getByRole('button', { name: 'Enviar mensaje' }).click();

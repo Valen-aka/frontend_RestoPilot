@@ -114,17 +114,49 @@ button:focus-visible { outline: 2px solid var(--rp-primary); outline-offset: 2px
 .composer mat-form-field { width: 100%; --mat-form-field-outlined-container-shape: 28px; }
 .composer textarea { max-height: 128px; line-height: 1.5; }
 .composer .send { margin: 6px; border-radius: 50%; }
-.voice-stage { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; padding: 24px 8px; }
-.voice-stage h3 { margin: 0; color: var(--rp-navy); font-size: 1.5rem; }
-.voice-stage p { max-width: 340px; color: var(--rp-muted); line-height: 1.5; }
-.voice-avatar { display: grid; place-items: center; width: 104px; height: 104px; border-radius: 50%; background: var(--rp-container); }
-.is-listening .voice-avatar { animation: voice-pulse 1.4s ease-in-out infinite; }
-@keyframes voice-pulse { 50% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--rp-container) 40%, transparent); } }
+.voice-stage {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  gap: 10px;
+  margin: 16px 24px 0;
+  padding: 18px 12px;
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 50% 18%, var(--rp-container), var(--rp-surface-raised) 76%);
+  text-align: center;
+}
+.voice-caption { display: grid; justify-items: center; gap: 4px; }
+.voice-stage h3 { margin: 0; color: var(--rp-navy); font-size: 1.25rem; }
+.voice-stage p { max-width: 340px; margin: 0; color: var(--rp-muted); font-size: .875rem; line-height: 1.4; }
+.voice-stage .voice-state {
+  padding: 4px 12px;
+  border-radius: 20px;
+  background: var(--rp-container);
+  color: var(--rp-on-container);
+  font-weight: 500;
+}
+.voice-avatar { display: grid; place-items: center; width: 132px; aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--rp-outline); }
+.voice-avatar img { width: 85%; height: auto; }
+.is-listening .voice-avatar, .is-speaking .voice-avatar { animation: voice-pulse 1.4s ease-in-out infinite; }
+.is-speaking .voice-avatar { animation-duration: .9s; }
+.voice-record { min-height: 44px; }
+@keyframes voice-pulse { 50% { box-shadow: 0 0 0 9px var(--rp-container); } }
+@media (max-height: 620px) {
+  .voice-stage { margin-top: 6px; padding-block: 8px; gap: 6px; }
+  .voice-avatar { width: 80px; }
+}
+@media (max-height: 420px) {
+  .voice-stage { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  .voice-stage > p { grid-column: 1 / -1; grid-row: 2; }
+  .voice-avatar { width: 42px; }
+}
 @media (max-width: 600px) {
   .mode-bar { margin-inline: 16px; }
   .composer { margin-inline: 12px; padding: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .is-listening .voice-avatar { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .is-listening .voice-avatar, .is-speaking .voice-avatar { animation: none; }
+}
 
 .chat-controls { display: flex; align-items: center; flex: none; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--rp-outline); }
 .chat-controls .mode-bar { flex: 0 0 auto; gap: 0; margin: 0; padding: 2px; border-radius: 24px; }
@@ -166,3 +198,5 @@ button:focus-visible { outline: 2px solid var(--rp-primary); outline-offset: 2px
 .chart-bar-val { min-width: 24px; text-align: right; font-weight: 700; color: var(--rp-navy); }
 
 .listen-reply { margin-block-start: 8px; font-size: .8125rem; color: var(--rp-primary); }
+
+.voice-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; }

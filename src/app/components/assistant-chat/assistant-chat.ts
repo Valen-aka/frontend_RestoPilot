@@ -19,6 +19,15 @@ import { filter, map, Observable, Subscription } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { activeClientSession, activeOperationSession, API_SESSION } from '../../core/auth/api-session';
 
+interface ChatSummary { id: string; titulo: string; actualizadoEn: string; }
+interface ChatTurn { conversacionId: string; respuesta: ChatReply; confirmacion?: string | null; resumenConfirmacion?: string | null; }
+interface SavedChat {
+  resumen: ChatSummary;
+  mensajes: { usuario: string | null; asistente: ChatReply | null }[];
+  confirmacion?: string | null;
+  resumenConfirmacion?: string | null;
+}
+
 const CHAT_TIMEOUT_MS = 60_000;
 const reportMonthFormat = new Intl.DateTimeFormat('es-PE', {
   month: 'long', year: 'numeric', timeZone: 'America/Lima',
@@ -31,6 +40,7 @@ const reportMonthFormat = new Intl.DateTimeFormat('es-PE', {
   styleUrl: './assistant-chat.css',
 })
 export class AssistantChat {
+  private readonly historyDate = new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeZone: 'America/Lima' });
   readonly workspace = inject(WorkspaceContext);
   readonly administrativeRestaurant = computed(() => {
     const restaurant = this.workspace.restaurant();
@@ -51,6 +61,7 @@ export class AssistantChat {
   ), { initialValue: this.router.url });
   private request?: Subscription;
   private contextVersion = 0;
+  private readonly audioReset = signal(0);
 
   readonly embedded = input(false);
   private readonly reportPage = computed(() => this.route().split(/[?#]/, 1)[0] === '/operacion/asistente');
@@ -114,6 +125,15 @@ export class AssistantChat {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly messages = signal<ChatMessage[]>([]);
+  readonly chatId = signal<string | null>(null);
+  readonly confirmation = signal<string | null>(null);
+  readonly confirmationSummary = signal<string | null>(null);
+  readonly history = signal<ChatSummary[] | null>(null);
+  readonly historyOpen = signal(false);
+  readonly deletePending = signal<string | null>(null);
+  readonly audioContext = computed(() =>
+    this.route() + '|' + (this.client() ? this.selectedRestaurantId() : this.administrativeRestaurant()?.id)
+      + '|' + this.audioReset());
   readonly draft = new FormControl('', { nonNullable: true });
   constructor() {
     this.restaurant.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
@@ -127,6 +147,7 @@ export class AssistantChat {
       this.client();
       onCleanup(() => {
         this.clearConversation();
+        this.history.set(null);
         this.restaurantRequest?.unsubscribe();
         this.restaurants.set([]);
         this.restaurant.reset(null, { emitEvent: true });
@@ -137,6 +158,23 @@ export class AssistantChat {
         this.busy.set(false);
         this.open.set(false);
       });
+    });
+    effect(onCleanup => {
+      const user = this.session();
+      const restaurant = this.client() ? null : this.administrativeRestaurant()?.id;
+      if (!this.open() && !this.embedded() || !user || !environment.assistantApiUrl ||
+          (!this.client() && !restaurant)) return;
+      const load = this.http.get<ChatSummary[]>(this.historyUrl(), this.historyOptions()).subscribe({
+        next: records => { if (Array.isArray(records)) this.history.set(records); },
+        error: (failure: HttpErrorResponse) => {
+          if (failure.status === 404 || (failure.status === 503 && failure.error?.codigo === 'CONVERSACION')) {
+            this.history.set(null);
+          } else if (this.chatId()) {
+            this.historyFailure(failure);
+          }
+        },
+      });
+      onCleanup(() => load.unsubscribe());
     });
     effect(() => {
       if (!this.available()) this.close(false);
@@ -227,7 +265,13 @@ export class AssistantChat {
     this.error.set('');
     this.busy.set(true);
     this.append({ usuario: mensaje });
-    const response: Observable<ChatReply> = isClient ? this.clientApi.send({ mensaje, restauranteId: restaurantId })
+    const hasHistory = this.history() !== null;
+    let turn: ChatTurn | undefined;
+    const response: Observable<ChatReply> = hasHistory
+      ? this.http.post<ChatTurn>(this.historyUrl('/mensajes'), { mensaje, restauranteId: restaurantId }, {
+          ...this.historyOptions(), params: this.chatId() ? { conversacionId: this.chatId()! } : {},
+        }).pipe(map(result => { turn = result; return result.respuesta; }))
+      : isClient ? this.clientApi.send({ mensaje, restauranteId: restaurantId })
       : this.http.post<ChatReply>(environment.assistantApiUrl + '/admin/chat',
       { mensaje, restauranteId: restaurantId },
       { headers: { Authorization: 'Bearer ' + user.accessToken }, timeout: CHAT_TIMEOUT_MS },
@@ -236,8 +280,25 @@ export class AssistantChat {
       next: reply => {
         if (this.session() !== user || version !== this.contextVersion || this.client() !== isClient) return;
         this.busy.set(false);
+        if (turn) {
+          const existing = this.chatId();
+          if (!existing) {
+            this.chatId.set(turn.conversacionId);
+            this.history.update(history => [
+              { id: turn!.conversacionId, titulo: Array.from(mensaje).slice(0, 75).join(''), actualizadoEn: new Date().toISOString() },
+              ...(history ?? []),
+            ]);
+          }
+          this.history.update(history => {
+            const record = history?.find(item => item.id === turn?.conversacionId);
+            return record ? [{ ...record, actualizadoEn: new Date().toISOString() },
+              ...(history ?? []).filter(item => item.id !== record.id)] : history;
+          });
+          this.confirmation.set(turn.confirmacion ?? null);
+          this.confirmationSummary.set(turn.resumenConfirmacion ?? null);
+        }
         this.append({ asistente: reply });
-        if (isClient && reply.estado === 'CLARIFICATION_REQUIRED' &&
+        if (!hasHistory && isClient && reply.estado === 'CLARIFICATION_REQUIRED' &&
             /selecciona|elige/i.test(reply.mensaje) && /restaurante/i.test(reply.mensaje)) {
           this.pendingQuestion = mensaje;
           this.restaurantSearch.reset();
@@ -247,6 +308,19 @@ export class AssistantChat {
       error: (failure: unknown) => {
         if (this.session() !== user || version !== this.contextVersion || this.client() !== isClient) return;
         this.busy.set(false);
+        if (!environment.production && environment.assistantApiUrl === '/api/ia' &&
+            failure instanceof HttpErrorResponse && failure.status === 502 && !failure.error) {
+          this.messages.update(messages => messages.slice(0, -1));
+          this.draft.setValue(mensaje);
+          this.error.set('El frontend local no puede conectar con el backend del asistente. La demo de voz sigue disponible.');
+          return;
+        }
+        if (hasHistory && failure instanceof HttpErrorResponse) {
+          this.messages.update(messages => messages.slice(0, -1));
+          this.draft.setValue(mensaje);
+          this.error.set(failure.error?.mensaje ?? clientChatErrorMessage(failure));
+          return;
+        }
         if (isClient) {
           this.error.set(clientChatErrorMessage(failure));
           return;
@@ -270,6 +344,88 @@ export class AssistantChat {
     });
   }
 
+  formatHistoryDate(value: string): string {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : this.historyDate.format(date);
+  }
+
+  private historyUrl(path = ''): string {
+    return environment.assistantApiUrl?.replace(/\/+$/, '') + '/conversaciones' + path;
+  }
+
+  private historyOptions() {
+    const restaurant = this.client() ? null : this.administrativeRestaurant()?.id;
+    return {
+      headers: { Authorization: 'Bearer ' + this.session()?.accessToken },
+      params: restaurant ? { restauranteId: restaurant.toString() } : undefined,
+      timeout: CHAT_TIMEOUT_MS,
+    };
+  }
+
+  openSavedChat(id: string): void {
+    if (this.busy()) return;
+    this.clearConversation();
+    this.draft.reset();
+    this.busy.set(true);
+    this.request = this.http.get<SavedChat>(this.historyUrl('/' + id), this.historyOptions())
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: saved => {
+          this.chatId.set(saved.resumen.id);
+          this.confirmation.set(saved.confirmacion ?? null);
+          this.confirmationSummary.set(saved.resumenConfirmacion ?? null);
+          this.messages.set(saved.mensajes.flatMap<ChatMessage>(message =>
+            message.asistente ? [{ asistente: message.asistente }] : message.usuario ? [{ usuario: message.usuario }] : []));
+          this.busy.set(false);
+        },
+        error: failure => this.historyFailure(failure),
+      });
+  }
+
+  deleteSavedChat(id: string): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.request = this.http.delete(this.historyUrl('/' + id), this.historyOptions())
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          this.history.update(records => records?.filter(record => record.id !== id) ?? null);
+          this.deletePending.set(null);
+          if (this.chatId() === id) {
+            this.clearConversation();
+            this.draft.reset();
+          }
+          this.busy.set(false);
+        },
+        error: failure => this.historyFailure(failure),
+      });
+  }
+
+  resolveConfirmation(confirm: boolean): void {
+    const id = this.chatId();
+    const confirmation = this.confirmation();
+    if (!id || !confirmation || this.busy()) return;
+    const url = this.historyUrl('/' + id + '/confirmaciones/' + confirmation);
+    this.error.set('');
+    this.busy.set(true);
+    const action: Observable<ChatReply | null> = confirm
+      ? this.http.post<ChatReply>(url, null, this.historyOptions())
+      : this.http.delete<null>(url, this.historyOptions());
+    this.request = action.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: result => {
+        this.confirmation.set(null);
+        this.confirmationSummary.set(null);
+        this.append({ usuario: confirm ? 'Confirmar' : 'Cancelar' });
+        this.append({ asistente: result ?? { estado: 'ANSWER', mensaje: 'Borrador descartado.' } });
+        this.busy.set(false);
+      },
+      error: failure => this.historyFailure(failure),
+    });
+  }
+
+  private historyFailure(failure: HttpErrorResponse): void {
+    this.busy.set(false);
+    this.error.set(failure.error?.mensaje ?? 'No pudimos completar la operación. Vuelve a intentarlo.');
+  }
+
   resetConversation(): void {
     if (this.busy()) return;
     this.clearConversation();
@@ -277,6 +433,12 @@ export class AssistantChat {
   }
 
   private clearConversation(): void {
+    this.audioReset.update(version => version + 1);
+    this.chatId.set(null);
+    this.confirmation.set(null);
+    this.confirmationSummary.set(null);
+    this.historyOpen.set(false);
+    this.deletePending.set(null);
     this.pendingQuestion = '';
     this.choosingRestaurant.set(false);
     this.restaurantSearch.reset();

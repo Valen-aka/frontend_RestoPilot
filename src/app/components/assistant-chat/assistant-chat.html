@@ -36,15 +36,19 @@
     </ng-template>
     <rp-chat-panel
       [class.embedded]="embedded()" [dismissible]="!embedded()"
-      [title]="client() ? 'Tu asistente RestoPilot' : 'Tu asistente de reportes'"
-      [welcomeTitle]="client() ? '¿Qué hacemos hoy?' : 'Tus datos, con perspectiva.'"
-      [suggestions]="client() ? ['¿Cuál es el estado de mi último pedido?', '¿Cuál es mi última reserva?', '¿Qué platos me recomiendas?', '¿Cuál es el horario del restaurante?'] : reportSuggestions()"
-      [greeting]="client() ? 'Consulta tus pedidos o reservas. Para preguntar por la carta o el local, selecciona un restaurante.' : 'Hola. Puedes consultarme por los platos más vendidos, pagos, volumen de atención o demanda de un período.'"
+      [title]="client() ? 'Tu asistente RestoPilot' : 'Tu asistente del restaurante'"
+      [welcomeTitle]="client() ? '¿Qué hacemos hoy?' : '¿Qué necesitas gestionar?'"
+      [suggestions]="client() ? ['¿Cuál es el estado de mi último pedido?', history() !== null ? 'Quiero hacer una reserva' : '¿Cuál es mi última reserva?', '¿Qué platos me recomiendas?', '¿Cuál es el horario del restaurante?'] : reportSuggestions()"
+      [greeting]="client() ? 'Consulta tus pedidos o reservas. Para preguntar por la carta o el local, selecciona un restaurante.' : (history() !== null ? 'Consulta tus reportes o gestiona la disponibilidad de un plato.' : 'Consulta platos vendidos, pagos, atención o demanda de un período.')"
       [sendBlocked]="!client() && !administrativeRestaurant()" [messages]="messages()" [busy]="busy()" [error]="error()" [draft]="draft"
       [replyActions]="client() ? orderActions : adminActions"
-      [contextKey]="client() ? restaurant.value : null"
+      [contextKey]="audioContext()"
       (messageSent)="send($event)" (closed)="close()" (resetRequested)="resetConversation()">
       <div chat-context>
+      @if (history() !== null) {
+        <button mat-button type="button" [attr.aria-expanded]="historyOpen()" [disabled]="busy()"
+          (click)="historyOpen.set(!historyOpen())">Historial</button>
+      }
       @if (client()) {
         <div class="restaurant-summary">
           <button mat-button type="button" aria-label="Cambiar restaurante"
@@ -68,6 +72,33 @@
         }
       </div>
       <div chat-actions>
+      @if (historyOpen()) {
+        <section class="chat-history" aria-label="Historial de chats">
+          @for (record of history() ?? []; track record.id) {
+            <div class="chat-history-row">
+              <button mat-button type="button" [disabled]="busy()" (click)="openSavedChat(record.id)">{{ record.titulo }}</button>
+              <time [attr.datetime]="record.actualizadoEn">{{ formatHistoryDate(record.actualizadoEn) }}</time>
+              @if (deletePending() === record.id) {
+                <button mat-button type="button" [disabled]="busy()" (click)="deleteSavedChat(record.id)">Eliminar chat</button>
+                <button mat-button type="button" (click)="deletePending.set(null)">Conservar</button>
+              } @else {
+                <button mat-button type="button" [disabled]="busy()" (click)="deletePending.set(record.id)">Eliminar</button>
+              }
+            </div>
+          } @empty {
+            <p>Aún no hay chats guardados.</p>
+          }
+        </section>
+      }
+      @if (confirmation()) {
+        <section class="chat-confirmation" aria-label="Confirmación pendiente">
+          <p>{{ confirmationSummary() }}</p>
+          <div>
+            <button mat-flat-button type="button" [disabled]="busy()" (click)="resolveConfirmation(true)">Confirmar</button>
+            <button mat-button type="button" [disabled]="busy()" (click)="resolveConfirmation(false)">Cancelar</button>
+          </div>
+        </section>
+      }
       @if (client()) {
         <div>
           @if (choosingRestaurant()) {
