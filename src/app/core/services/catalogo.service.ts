@@ -71,7 +71,14 @@ export class CatalogoService {
                   typeof r[k as keyof RestauranteResponse] ===
                   'boolean'
               )
-          )
+          ).filter(r => {
+            const normalized = r.nombre
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .trim()
+              .toLowerCase();
+            return !normalized.startsWith('qa confirmacion');
+          })
         )
       );
   }

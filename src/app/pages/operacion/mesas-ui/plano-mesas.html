@@ -1,12 +1,149 @@
-<section class="floor" aria-label="Plano de ubicaciones de mesas">
- <h2>Plano del salón</h2><p class="hint">Ubicaciones relativas a las coordenadas registradas. El estado activo no indica disponibilidad para un horario.</p>
- @if(points().length){
-  <div class="board" role="group" aria-label="Selecciona una ubicación para consultar sus mesas">
-   @for(point of points();track point.key){<button mat-stroked-button type="button" class="point" [style.left.%]="point.x" [style.top.%]="point.y" [class.inactive]="allInactive(point.mesas)" [class.selected]="selectedKey()===point.key" [attr.aria-label]="label(point.mesas)" (click)="selectedKey.set(point.key)"><strong>{{point.mesas.length===1?point.mesas[0].numero:point.mesas.length+' mesas'}}</strong>@if(point.mesas.length===1){<small>{{point.mesas[0].capacidad}} personas</small>}</button>}
+<section class="floor-plan-card" aria-label="Plano de distribución de mesas del salón">
+  <header class="floor-header">
+    <div>
+      <h2 class="salon-title">Salón principal · Vista del plano completo</h2>
+      <p class="hint">
+        @if (editingMesaId() !== null) {
+          La mesa en edición está marcada en azul. Haz clic en un espacio libre (+) si deseas cambiarla de ubicación.
+        } @else if (allowPick()) {
+          Haz clic en cualquier espacio libre (+) para ubicar la nueva mesa, o selecciona una mesa existente para editarla o cambiar su estado.
+        } @else {
+          Selecciona una mesa existente para editarla o cambiar su estado.
+        }
+      </p>
+    </div>
+  </header>
+
+  <div class="floor-room">
+    <!-- Pared Superior: Ventana con vista al jardín -->
+    <div class="wall-top" aria-hidden="true">
+      <div class="window-panes">
+        @for (i of windowPanes; track i) {
+          <span class="window-pane"></span>
+        }
+      </div>
+      <span class="wall-label">VENTANA · VISTA AL JARDÍN</span>
+    </div>
+
+    <!-- Cuadrícula simétrica de 3 columnas -->
+    <div class="tables-grid" role="group" aria-label="Espacios del salón">
+      @for (cell of gridCells(); track cell.key) {
+        @if (isPreviewCell(cell)) {
+          <button
+            type="button"
+            class="table-btn is-selected is-preview"
+            (click)="onCellClick(cell)"
+            [attr.aria-label]="cellAriaLabel(cell)">
+            <span class="chair-tab top" aria-hidden="true"></span>
+            <div class="table-body">
+              <span class="table-num">{{ previewTitle(cell) }}</span>
+              <span class="table-capacity">{{ previewSubtitle() }}</span>
+            </div>
+            <span class="chair-tab bottom" aria-hidden="true"></span>
+          </button>
+        } @else if (cell.mesa; as mesa) {
+          <button
+            type="button"
+            class="table-btn is-admin-clickable"
+            [ngClass]="{
+              'is-available': mesa.activo && !isSelectedCell(cell),
+              'is-occupied': !mesa.activo && !isSelectedCell(cell),
+              'is-selected': isSelectedCell(cell)
+            }"
+            (click)="onCellClick(cell)"
+            [attr.aria-label]="cellAriaLabel(cell)"
+            [attr.title]="mesa.activo ? cell.label : 'Inactiva · ' + cell.label">
+            <span class="chair-tab top" aria-hidden="true"></span>
+            <div class="table-body">
+              <span class="table-num">{{ padTwoDigits(mesa.numero) }}</span>
+              <span class="table-capacity">{{ mesa.capacidad }} pers.</span>
+            </div>
+            <span class="chair-tab bottom" aria-hidden="true"></span>
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="table-btn is-empty-slot"
+            [disabled]="!allowPick()"
+            (click)="onCellClick(cell)"
+            [attr.aria-label]="cellAriaLabel(cell)"
+            [attr.title]="allowPick() ? 'Ubicar aquí (' + cell.label + ')' : 'Atención física pausada'">
+            <span class="chair-tab top" aria-hidden="true"></span>
+            <div class="table-body">
+              <span class="table-num">+</span>
+              <span class="table-capacity">Libre</span>
+            </div>
+            <span class="chair-tab bottom" aria-hidden="true"></span>
+          </button>
+        }
+      }
+    </div>
+
+    <!-- Pared Inferior: Entrada principal -->
+    <div class="wall-bottom" aria-hidden="true">
+      <span class="wall-label">ENTRADA PRINCIPAL</span>
+    </div>
+
+    <!-- Puesto de Recepción fijo en la esquina inferior derecha -->
+    <div class="reception-box" aria-label="Recepción del local">
+      <span class="reception-text">Recepción</span>
+    </div>
   </div>
-  <p class="legend"><span>Activa</span><span class="off">Inactiva</span><span class="chosen">Seleccionada</span></p>
-  @if(selected();as group){<div class="selection" role="region" aria-label="Mesas de la ubicación seleccionada"><h3>{{label(group.mesas)}}</h3>@for(mesa of group.mesas;track mesa.id){<div class="selection-entry"><p>Mesa {{mesa.numero}} · {{mesa.capacidad}} personas · {{mesa.activo?'Activa':'Inactiva'}}</p><p>X {{mesa.coordenadaX}} · Y {{mesa.coordenadaY}}</p><a mat-button routerLink="/operacion/mesa/editar" [queryParams]="{mesaId:mesa.id}" [attr.aria-label]="'Editar Mesa '+mesa.numero">Editar mesa</a><a mat-button routerLink="/operacion/mesa/desactivar" [queryParams]="{mesaId:mesa.id}">{{mesa.activo?'Desactivar':'Activar'}} mesa</a></div>}</div>}
- } @else {<p class="empty" role="status">No hay mesas con ubicación registrada.</p>}
- @if(missing().length){<div class="selection"><h3>Sin ubicación registrada</h3><p>Estas mesas se conservan en el listado.</p>@for(mesa of missing();track mesa.id){<a mat-button routerLink="/operacion/mesa/editar" [queryParams]="{mesaId:mesa.id}">Ubicar Mesa {{mesa.numero}}</a>}</div>}
- @if(preview();as p){<aside class="preview" role="status"><h3>Datos de ubicación por guardar</h3><p>Mesa {{p.numero}} · {{p.capacidad}} personas</p><p>X {{p.coordenadaX}} · Y {{p.coordenadaY}}</p><p>La ubicación del plano se actualizará cuando guardes los datos.</p></aside>}
+
+  <!-- Leyenda de estados -->
+  <footer class="floor-legend" role="list" aria-label="Leyenda del plano">
+    <div class="legend-item" role="listitem">
+      <span class="legend-swatch swatch-available" aria-hidden="true"></span>
+      <span>Activa</span>
+    </div>
+    <div class="legend-item" role="listitem">
+      <span class="legend-swatch swatch-occupied" aria-hidden="true"></span>
+      <span>Inactiva</span>
+    </div>
+    <div class="legend-item" role="listitem">
+      <span class="legend-swatch swatch-selected" aria-hidden="true"></span>
+      <span>Seleccionada / Por ubicar</span>
+    </div>
+    <div class="legend-item" role="listitem">
+      <span class="legend-swatch swatch-empty" aria-hidden="true"></span>
+      <span>Espacio libre</span>
+    </div>
+  </footer>
+
+  @if (hasLegacyOffGrid()) {
+    <p class="legacy-hint">
+      Algunas mesas tenían coordenadas antiguas fuera de la cuadrícula y fueron alineadas visualmente para evitar superposiciones. Si deseas fijar su nueva posición exacta, edítalas y elige un espacio libre (+).
+    </p>
+  }
+
+  @if (inspectedCell(); as chosen) {
+    @if (chosen.mesa; as mesa) {
+      <div class="selection-panel" role="region" aria-label="Opciones de la mesa seleccionada">
+        <div class="selection-info">
+          <h3>Mesa {{ padTwoDigits(mesa.numero) }}</h3>
+          <p>
+            {{ mesa.capacidad }} personas ·
+            <strong>{{ mesa.activo ? 'Activa' : 'Inactiva' }}</strong> ·
+            {{ chosen.offGrid ? 'Ubicación heredada (reubicable en el plano)' : chosen.label }}
+          </p>
+        </div>
+        <div class="selection-actions">
+          <a
+            mat-flat-button
+            color="primary"
+            routerLink="/operacion/mesa/editar"
+            [queryParams]="{mesaId: mesa.id}"
+            [attr.aria-label]="'Editar Mesa ' + mesa.numero">
+            Editar mesa
+          </a>
+          <a
+            mat-stroked-button
+            routerLink="/operacion/mesa/desactivar"
+            [queryParams]="{mesaId: mesa.id}">
+            {{ mesa.activo ? 'Desactivar mesa' : 'Activar mesa' }}
+          </a>
+        </div>
+      </div>
+    }
+  }
 </section>

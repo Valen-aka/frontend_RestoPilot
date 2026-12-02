@@ -93,10 +93,6 @@
               <span class="user-label">Correo:</span>
               <span class="user-val">{{ store.draft().emailCliente || 'No especificado' }}</span>
             </div>
-            <div class="user-row">
-              <span class="user-label">Teléfono:</span>
-              <span class="user-val">{{ store.draft().telefonoCliente || 'No registrado' }}</span>
-            </div>
           </div>
 
           <form [formGroup]="form0" (ngSubmit)="confirmarSolicitud()" class="review-form">
