@@ -4,17 +4,90 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root = path.resolve('artifacts/client-chat-app/browser');
+const root = path.resolve(process.env.CLIENT_CHAT_BUILD || 'artifacts/client-chat-app/browser');
 const server = http.createServer((req, res) => {
   const file = path.resolve(root, '.' + new URL(req.url, 'http://localhost').pathname.replace(/\/$/, '/index.html'));
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return res.writeHead(404).end();
   res.setHeader('Content-Type', ({ '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml' })[path.extname(file)] || 'application/octet-stream');
   fs.createReadStream(file).pipe(res);
 });
+
+async function testVoiceCancellation(browser, url) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  await page.addInitScript(() => {
+    window.SpeechRecognition = class {
+      start() { window.recognitionQA = this; this.onstart?.(); }
+      abort() { this.onend?.(); }
+    };
+    window.SpeechSynthesisUtterance = class {};
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ name: 'Voz QA', lang: 'es-PE', localService: true }],
+      speak(utterance) { utterance.onstart?.(); setTimeout(() => utterance.onend?.(), 0); },
+      cancel() {}, resume() {}, addEventListener() {}, removeEventListener() {},
+    } });
+  });
+  const history = '/api/ia/conversaciones';
+  const command = 'Quiero cancelar mi pedido número 42.';
+  const summary = 'Cancelar pedido #42 de Central. Para cancelar el pedido, di «confirmo».';
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Abrir asistente', exact: true }).click();
+  await page.evaluate(history => window.clientQA.http.expectOne(history).flush([]), history);
+  await page.getByRole('button', { name: 'Voz', exact: true }).click();
+  await page.getByRole('button', { name: 'Iniciar conversación', exact: true }).click();
+  const dictate = async transcript => {
+    await page.waitForFunction(() => window.recognitionQA && window.recognitionQA !== window.lastRecognitionQA);
+    await page.evaluate(transcript => {
+      const recognition = window.lastRecognitionQA = window.recognitionQA;
+      recognition.onresult({ results: [{ 0: { transcript }, isFinal: true }] });
+      recognition.onend();
+    }, transcript);
+  };
+  const prepare = async confirmation => {
+    const message = await page.evaluate(({ history, summary, confirmation }) => {
+      const req = window.clientQA.http.expectOne(request => request.url === history + '/mensajes' && request.method === 'POST');
+      req.flush({ conversacionId: 'chat-42', confirmacion: confirmation, resumenConfirmacion: summary,
+        respuesta: { estado: 'ANSWER', mensaje: summary, pedidoId: 42 } });
+      return req.request.body.mensaje;
+    }, { history, summary, confirmation });
+    assert.equal(message, command);
+  };
+  await dictate(command);
+  await prepare('confirm-42');
+  await page.getByRole('button', { name: 'Confirmar cancelación', exact: true }).waitFor();
+  await dictate('Sí, cancélalo.');
+  await page.evaluate(history => {
+    const http = window.clientQA.http;
+    const url = history + '/chat-42/confirmaciones/confirm-42';
+    http.expectNone(request => request.url === url && request.method === 'DELETE');
+    http.expectOne({ method: 'POST', url }).flush({ estado: 'ANSWER', mensaje: 'Tu pedido #42 se canceló.', pedidoId: 42 });
+  }, history);
+  await page.getByText('Tu pedido #42 se canceló.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Mensaje para el asistente' }).fill(command);
+  await page.getByRole('button', { name: 'Enviar mensaje', exact: true }).click();
+  await prepare('discard-42');
+  await page.getByRole('button', { name: 'Conservar pedido', exact: true }).click();
+  await page.evaluate(history => {
+    const http = window.clientQA.http;
+    const url = history + '/chat-42/confirmaciones/discard-42';
+    http.expectNone(request => request.url === url && request.method === 'POST');
+    http.expectOne({ method: 'DELETE', url }).flush(null, { status: 204, statusText: 'No Content' });
+    http.verify();
+  }, history);
+  await page.getByText('Descartaste la solicitud. Tu pedido sigue sin cancelarse.', { exact: true }).waitFor();
+  await page.close();
+  console.log('OK confirmación dictada y descarte usan operaciones distintas');
+}
+
 (async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
   try {
+    if (process.argv.includes('--cancelacion-voz')) {
+      await testVoiceCancellation(browser, `http://127.0.0.1:${server.address().port}`);
+      return;
+    }
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));

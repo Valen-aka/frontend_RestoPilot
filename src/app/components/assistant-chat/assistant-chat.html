@@ -557,9 +557,13 @@
         <section class="chat-confirmation" aria-label="Confirmación pendiente">
           <p>{{ confirmationSummary() }}</p>
           <div>
-            <button mat-flat-button type="button" [disabled]="busy()" (click)="resolveConfirmation(true)">Confirmar</button>
+            <button mat-flat-button type="button" [disabled]="busy()" (click)="resolveConfirmation(true)">
+              {{ orderCancellationPending() ? 'Confirmar cancelación' : 'Confirmar' }}
+            </button>
             <button mat-button type="button" [disabled]="busy()" (click)="editConfirmation(panel)">Cambiar datos</button>
-            <button mat-button type="button" [disabled]="busy()" (click)="resolveConfirmation(false)">Cancelar</button>
+            <button mat-button type="button" [disabled]="busy()" (click)="resolveConfirmation(false)">
+              {{ orderCancellationPending() ? 'Conservar pedido' : 'Descartar solicitud' }}
+            </button>
           </div>
         </section>
       }
