@@ -11,7 +11,7 @@ export type MesasMode='map'|'list'|'new'|'edit'|'state'|'blocked';
 @Injectable({providedIn:'root'})
 export class MesasStore {
  readonly session=inject(API_SESSION);private readonly api=inject(CatalogoService);private readonly reservas=inject(ReservaService);
- private request?:Subscription;private associatedRequest?:Subscription;private generation=0;private owner='';private reservationGeneration=0;
+ private request?:Subscription;private associatedRequest?:Subscription;private generation=0;private owner='';private reservationGeneration=0;private keepNoticeOnce=false;
  readonly mode=signal<MesasMode>('map');readonly rawId=signal<string|null>(null);
  readonly rows=signal<readonly MesaResponse[]>([]);readonly selected=signal<MesaResponse|null>(null);readonly restaurant=signal<RestauranteResponse|null>(null);
  readonly state=signal<'loading'|'ready'|'error'>('loading');readonly busy=signal(false);readonly uncertain=signal(false);readonly problem=signal('');readonly notice=signal('');
@@ -22,7 +22,7 @@ export class MesasStore {
  load(mode:MesasMode,rawId:string|null):void {
   const session=this.session();if(this.busy()&&activeOperationSession(session)&&session.accessToken===this.owner)return;
   const generation=++this.generation;this.request?.unsubscribe();this.associatedRequest?.unsubscribe();this.reservationGeneration++;this.busy.set(false);this.problem.set('');
-  if(this.owner!==(session?.accessToken??'')){this.notice.set('');this.uncertain.set(false);}this.owner=session?.accessToken??'';this.mode.set(mode);this.rawId.set(rawId);
+  if(this.owner!==(session?.accessToken??'')||!this.keepNoticeOnce){this.notice.set('');if(this.owner!==(session?.accessToken??''))this.uncertain.set(false);}this.keepNoticeOnce=false;this.owner=session?.accessToken??'';this.mode.set(mode);this.rawId.set(rawId);
   this.rows.set([]);this.selected.set(null);this.restaurant.set(null);this.associated.set([]);this.associatedState.set('idle');
   if(!activeOperationSession(session)){this.state.set('error');this.problem.set('Necesitas una sesión de dueño o administrador con restaurante asignado.');return;}
   const detail=['edit','state','blocked'].includes(mode);const id=rawId!==null&&/^[1-9]\d*$/.test(rawId)?Number(rawId):NaN;
@@ -35,7 +35,7 @@ export class MesasStore {
   },error:cause=>{if(generation!==this.generation)return;this.state.set('error');this.problem.set(this.readError(cause));}});
  }
  refresh():void {this.load(this.mode(),this.rawId());}
- save(datos:MesaRequest,onReady:()=>void):void {if(!this.canWrite()||!mesaRequestValid(datos)){this.problem.set('Revisa el número, capacidad y ambas coordenadas.');return;}this.write(this.mode()==='new'?'create':'edit',datos,undefined,onReady);}
+ save(datos:MesaRequest,onReady:()=>void):void {if(!this.canWrite()||!mesaRequestValid(datos)){this.problem.set('Revisa el número, capacidad y la ubicación seleccionada en el plano.');return;}this.write(this.mode()==='edit'?'edit':'create',datos,undefined,onReady);}
  change(active:boolean,onReady:()=>void):void {if(!this.canWrite()||!this.selected()||this.selected()!.activo===active)return;this.write('state',undefined,active,onReady);}
  private write(kind:'create'|'edit'|'state',datos:MesaRequest|undefined,active:boolean|undefined,onReady:()=>void):void {
   const session=this.session(),selected=this.selected();if(!activeOperationSession(session)||(kind!=='create'&&(!selected||selected.restauranteId!==session.restauranteId)))return;
@@ -48,7 +48,7 @@ export class MesasStore {
     if(generation!==this.generation)return;const current=data.rows.find(r=>r.id===result.id);
     if(!current){this.busy.set(false);this.state.set('error');this.problem.set('El servidor confirmó el cambio, pero la mesa no aparece en la consulta actual. Actualiza el listado.');return;}
     this.rows.set(data.rows);this.restaurant.set(data.restaurant);this.selected.set(current);this.busy.set(false);this.state.set('ready');this.uncertain.set(false);
-    this.notice.set(kind==='create'?'Mesa registrada. El listado está actualizado.':kind==='edit'?'Datos de la mesa guardados. El listado está actualizado.':current.activo===active?(active?'Mesa activada.':'Mesa desactivada. Se conserva su historial.'):'El estado cambió durante la actualización. Se muestra el estado actual.');onReady();
+    this.notice.set(kind==='create'?'Mesa registrada. El plano y listado están actualizados.':kind==='edit'?'Datos de la mesa guardados. El plano y listado están actualizados.':current.activo===active?(active?'Mesa activada.':'Mesa desactivada. Se conserva su historial.'):'El estado cambió durante la actualización. Se muestra el estado actual.');this.keepNoticeOnce=kind!=='create';onReady();
   },error:cause=>{
     if(generation!==this.generation)return;this.busy.set(false);const http=cause instanceof HttpErrorResponse?cause:null;
     const unknown=started&&!confirmed&&(!http||http.status===0||http.status>=500);this.uncertain.set(unknown);this.state.set(confirmed||unknown?'error':'ready');

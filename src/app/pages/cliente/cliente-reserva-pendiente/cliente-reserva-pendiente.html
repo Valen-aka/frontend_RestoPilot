@@ -57,10 +57,12 @@
                 <dt>Nombre del titular</dt>
                 <dd>{{ r.nombreCliente }}</dd>
               </div>
-              <div>
-                <dt>Teléfono de contacto</dt>
-                <dd>{{ r.telefonoCliente }}</dd>
-              </div>
+              @if (r.telefonoCliente) {
+                <div>
+                  <dt>Teléfono de contacto</dt>
+                  <dd>{{ r.telefonoCliente }}</dd>
+                </div>
+              }
               <div>
                 <dt>Solicitada el</dt>
                 <dd>{{ r.solicitadaEn }}</dd>
