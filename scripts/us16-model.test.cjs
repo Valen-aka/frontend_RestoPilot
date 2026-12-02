@@ -57,3 +57,18 @@ test('cuadrícula del cliente respeta posiciones reales y espacios en blanco ent
  assert.equal(cells[5].item,null);
  assert.equal(buildClientSalonGrid([],m=>m.id,()=>null,()=>null).length,0);
 });
+test('mover mesa heredada deja su espacio anterior libre sin recorrer las mesas posteriores',()=>{
+ const legacy12=Array.from({length:12},(_,i)=>mesa(i+1,{coordenadaX:10,coordenadaY:10}));
+ legacy12[0]=mesa(1,{coordenadaX:420,coordenadaY:540});
+ const grid=buildSalonGrid(legacy12);
+ assert.equal(grid.find(c=>c.key==='0:0').mesa,null);
+ assert.equal(grid.find(c=>c.key==='0:1').mesa.numero,2);
+ assert.equal(grid.find(c=>c.key==='0:2').mesa.numero,3);
+ assert.equal(grid.find(c=>c.key==='3:1').mesa.numero,11);
+ assert.equal(grid.find(c=>c.key==='3:2').mesa.numero,1);
+ assert.equal(grid.find(c=>c.key==='4:0').mesa.numero,12);
+ legacy12[0]=mesa(1,{coordenadaX:60,coordenadaY:60});
+ const restored=buildSalonGrid(legacy12);
+ assert.equal(restored.find(c=>c.key==='0:0').mesa.numero,1);
+ assert.equal(restored.find(c=>c.key==='3:2').mesa.numero,12);
+});

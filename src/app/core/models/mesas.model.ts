@@ -77,7 +77,7 @@ export function sameSalonCoord(ax:number|null,ay:number|null,bx:number|null,by:n
   return Math.abs(ax-bx)<=0.5&&Math.abs(ay-by)<=0.5;
 }
 
-/** Asigna elementos por su coordenada canónica o en la primera celda libre sin colisiones. */
+/** Asigna elementos por su coordenada canónica o en su posición ordenada fija sin recorrer mesas posteriores. */
 function assignSalonSlots<T>(
   items:readonly T[],
   getNumero:(item:T)=>number,
@@ -86,9 +86,10 @@ function assignSalonSlots<T>(
 ):{occupied:Map<string,{item:T;offGrid:boolean}>;maxRow:number} {
   const sorted=[...items].sort((a,b)=>getNumero(a)-getNumero(b));
   const occupied=new Map<string,{item:T;offGrid:boolean}>();
-  const overflow:T[]=[];
+  const overflow:{item:T;preferredLinear:number}[]=[];
 
-  for(const item of sorted){
+  for(let i=0;i<sorted.length;i++){
+    const item=sorted[i];
     const matched=matchSalonGridCoord(getX(item),getY(item));
     if(matched){
       const key=`${matched.row}:${matched.col}`;
@@ -97,16 +98,21 @@ function assignSalonSlots<T>(
         continue;
       }
     }
-    overflow.push(item);
+    overflow.push({item,preferredLinear:i});
   }
 
-  let nextRow=0,nextCol=0;
-  for(const item of overflow){
-    while(occupied.has(`${nextRow}:${nextCol}`)){
-      nextCol++;
-      if(nextCol>=SALON_GRID_COLS){nextCol=0;nextRow++;}
+  for(const {item,preferredLinear} of overflow){
+    let linear=preferredLinear;
+    while(true){
+      const r=Math.floor(linear/SALON_GRID_COLS);
+      const c=linear%SALON_GRID_COLS;
+      const key=`${r}:${c}`;
+      if(!occupied.has(key)){
+        occupied.set(key,{item,offGrid:true});
+        break;
+      }
+      linear++;
     }
-    occupied.set(`${nextRow}:${nextCol}`,{item,offGrid:true});
   }
 
   let maxRow=-1;
