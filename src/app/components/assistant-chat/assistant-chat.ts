@@ -171,6 +171,8 @@ export class AssistantChat {
   readonly chatId = signal<string | null>(null);
   readonly confirmation = signal<string | null>(null);
   readonly confirmationSummary = signal<string | null>(null);
+  readonly orderCancellationPending = computed(() =>
+    this.client() && /^Cancelar pedido #[1-9]\d*\b/i.test(this.confirmationSummary() ?? ''));
   readonly history = signal<ChatSummary[] | null>(null);
   readonly historyOpen = signal(false);
   readonly deletePending = signal<string | null>(null);
@@ -282,7 +284,10 @@ export class AssistantChat {
       this.error.set('Revisa tu sesión y el mensaje antes de enviar.');
       return;
     }
-    if (this.confirmation() && /^(si )?(confirmo|confirmar|confirma)$/.test(this.normalize(mensaje).replace(/[¡!¿?.,]+/g, " ").replace(/\s+/g, " ").trim())) {
+    const confirmationText = this.normalize(mensaje).replace(/[¡!¿?.,]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (this.confirmation() && (/^(si )?(confirmo|confirmar|confirma)$/.test(confirmationText)
+        || (this.orderCancellationPending()
+          && /^(?:(?:si )?confirmo la cancelacion|si (?:cancelalo|cancela (?:el |mi )?pedido))$/.test(confirmationText)))) {
       this.resolveConfirmation(true);
       return;
     }
@@ -486,6 +491,7 @@ export class AssistantChat {
     const id = this.chatId();
     const confirmation = this.confirmation();
     if (!id || !confirmation || this.busy()) return;
+    const orderCancellation = this.orderCancellationPending();
     const url = this.historyUrl('/' + id + '/confirmaciones/' + confirmation);
     this.error.set('');
     this.busy.set(true);
@@ -496,8 +502,13 @@ export class AssistantChat {
       next: result => {
         this.confirmation.set(null);
         this.confirmationSummary.set(null);
-        this.append({ usuario: confirm ? 'Confirmar' : 'Cancelar' });
-        this.append({ asistente: result ?? { estado: 'ANSWER', mensaje: 'Borrador descartado.' } });
+        this.append({ usuario: confirm ? (orderCancellation ? 'Confirmar cancelación' : 'Confirmar') : 'Descartar solicitud' });
+        if (result) this.append({ asistente: result });
+        else if (confirm) this.error.set(orderCancellation
+          ? 'No recibimos la confirmación. Revisa el estado en Mis pedidos.'
+          : 'No recibimos el resultado de la confirmación. Revisa el estado de la operación.');
+        else this.append({ asistente: { estado: 'ANSWER', mensaje: orderCancellation
+          ? 'Descartaste la solicitud. Tu pedido sigue sin cancelarse.' : 'Descartaste la solicitud pendiente.' } });
         this.busy.set(false);
       },
       error: failure => {
