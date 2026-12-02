@@ -1,9 +1,9 @@
 <button #bell cdkOverlayOrigin #origin="cdkOverlayOrigin" mat-icon-button class="bell" type="button"
-  [attr.aria-label]="unread() ? 'Notificaciones, hay avisos nuevos' : 'Notificaciones'" [class.has-unread]="unread()" [class.bell-alert]="showAlert()" aria-haspopup="dialog" [attr.aria-expanded]="open()"
+  [attr.aria-label]="unread() ? 'Notificaciones, ' + unread() + ' nuevas' : 'Notificaciones'" [class.has-unread]="unread()" [class.bell-alert]="showAlert()" aria-haspopup="dialog" [attr.aria-expanded]="open()"
   [attr.aria-controls]="open() ? 'workspace-notifications-panel' : null"
   (click)="toggle()">
   <rp-ui-icon name="Notificaciones" />
-  @if (unread()) { <span class="notification-dot" aria-hidden="true"></span> }
+  @if (unread()) { <span class="notification-dot" aria-hidden="true">{{ unread() > 99 ? '99+' : unread() }}</span> }
 </button>
 <div class="notification-live" role="status" aria-atomic="true">
   @if (showAlert()) { <span class="notification-toast">Notificación nueva</span> }

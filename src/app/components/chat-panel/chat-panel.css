@@ -65,11 +65,13 @@ button:focus-visible { outline: 2px solid var(--rp-primary); outline-offset: 2px
 .header h2 { min-width: 0; overflow-wrap: anywhere; }
 .reply-text { white-space: pre-wrap; }
 .response-state { font-size: .875rem; font-weight: 700; margin-bottom: 8px; }
-.status p { margin: 0; padding: 8px 16px; }
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rp-space-2); padding-inline: var(--rp-space-4); }
+.status rp-agent-avatar { --agent-avatar-size: 2rem; }
+.status p { margin: 0; padding-block: var(--rp-space-2); }
 .help { margin: 0; padding: 0 12px 8px; color: var(--rp-muted); font-size: .75rem; }
 .composer, .help, .error, .status { flex-shrink: 0; }
 .welcome { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 20px 0; }
-.welcome-symbol { display: grid; place-items: center; width: 64px; height: 64px; flex-shrink: 0; border-radius: 21px; background: linear-gradient(140deg, #e6f5eb, #f0f6e8); color: var(--rp-primary); font-size: 28.4px; margin-bottom: 22px; }
+.welcome-avatar { --agent-avatar-size: clamp(4.75rem, 18vw, 6rem); }
 .welcome h3 { margin: 0 0 21px; color: var(--rp-navy); font-size: 25px; font-weight: 700; line-height: 1.2; letter-spacing: -1px; }
 .welcome > p { max-width: 440px; font-size: .875rem; line-height: 1.5; color: var(--rp-muted); }
 .suggestions { display: grid; grid-template-columns: 1fr; gap: 10px; width: 100%; max-width: 460px; margin-top: 25px; }
@@ -93,7 +95,7 @@ button:focus-visible { outline: 2px solid var(--rp-primary); outline-offset: 2px
 .panel { overflow: hidden; }
 .chat-log { min-height: 0; gap: 24px; padding: 24px; overscroll-behavior: contain; }
 .welcome { padding: 24px 0; gap: 20px; }
-.welcome-symbol, .welcome h3 { margin: 0; }
+.welcome h3 { margin: 0; }
 .suggestions { margin-top: 8px; gap: 16px; }
 .suggestions button { padding: 16px 20px; font-size: .875rem; line-height: 1.5; min-height: 64px; }
 .composer { gap: 12px; margin: 16px 24px 8px; padding: 12px; }
@@ -114,17 +116,34 @@ button:focus-visible { outline: 2px solid var(--rp-primary); outline-offset: 2px
 .composer mat-form-field { width: 100%; --mat-form-field-outlined-container-shape: 28px; }
 .composer textarea { max-height: 128px; line-height: 1.5; }
 .composer .send { margin: 6px; border-radius: 50%; }
-.voice-stage { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; padding: 24px 8px; }
-.voice-stage h3 { margin: 0; color: var(--rp-navy); font-size: 1.5rem; }
-.voice-stage p { max-width: 340px; color: var(--rp-muted); line-height: 1.5; }
-.voice-avatar { display: grid; place-items: center; width: 104px; height: 104px; border-radius: 50%; background: var(--rp-container); }
-.is-listening .voice-avatar { animation: voice-pulse 1.4s ease-in-out infinite; }
-@keyframes voice-pulse { 50% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--rp-container) 40%, transparent); } }
+.voice-stage {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .5rem;
+  margin: 6px 12px 0;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--rp-surface-raised);
+}
+.voice-caption { display: grid; justify-items: start; gap: 2px; margin-inline-end: auto; }
+.voice-stage h3 { margin: 0; color: var(--rp-navy); font-size: .875rem; }
+.voice-stage p { max-width: 340px; margin: 0; color: var(--rp-muted); font-size: .875rem; line-height: 1.4; }
+.voice-stage .voice-state {
+  padding: 2px 6px;
+  border-radius: 20px;
+  background: var(--rp-container);
+  color: var(--rp-on-container);
+  font-weight: 500;
+}
+.voice-avatar { --agent-avatar-size: 3.75rem; }
+.is-speaking .voice-avatar { animation-duration: .9s; }
+.voice-record { min-height: 44px; }
 @media (max-width: 600px) {
   .mode-bar { margin-inline: 16px; }
   .composer { margin-inline: 12px; padding: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .is-listening .voice-avatar { animation: none; } }
 
 .chat-controls { display: flex; align-items: center; flex: none; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--rp-outline); }
 .chat-controls .mode-bar { flex: 0 0 auto; gap: 0; margin: 0; padding: 2px; border-radius: 24px; }
@@ -166,3 +185,5 @@ button:focus-visible { outline: 2px solid var(--rp-primary); outline-offset: 2px
 .chart-bar-val { min-width: 24px; text-align: right; font-weight: 700; color: var(--rp-navy); }
 
 .listen-reply { margin-block-start: 8px; font-size: .8125rem; color: var(--rp-primary); }
+
+.voice-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; }

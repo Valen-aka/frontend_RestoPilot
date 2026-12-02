@@ -1,5 +1,6 @@
+import { AgentAvatar, AgentAvatarState, AgentAvatarVariant } from '../agent-avatar/agent-avatar';
 import { DOCUMENT, KeyValuePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, ElementRef, TemplateRef, effect, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, TemplateRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -7,15 +8,19 @@ import { MatInputModule } from '@angular/material/input';
 import { ChatMessage, ChatReply } from './chat-message.model';
 import { SpeechPlayback } from './speech-playback';
 
+interface RecognitionResult extends ArrayLike<{ transcript: string }> {
+  isFinal: boolean;
+}
+
 interface Dictation {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
-  onresult?: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+  onresult?: (event: { results: ArrayLike<RecognitionResult> }) => void;
+  onstart?: () => void;
   onend?: () => void;
-  onerror?: () => void;
+  onerror?: (event: { error: string }) => void;
   start(): void;
-  stop(): void;
   abort(): void;
 }
 
@@ -23,12 +28,13 @@ let nextPanelId = 0;
 
 @Component({
   selector: 'rp-chat-panel',
-  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, KeyValuePipe, NgTemplateOutlet],
+  imports: [AgentAvatar, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, KeyValuePipe, NgTemplateOutlet],
   templateUrl: './chat-panel.html',
   styleUrl: './chat-panel.css',
 })
 export class ChatPanel {
   readonly title = input('Asistente');
+  readonly avatarVariant = input<AgentAvatarVariant>('client');
   readonly greeting = input('Hola. ¿En qué puedo ayudarte?');
   readonly welcomeTitle = input('Tu carta, conversada.');
   readonly suggestions = input<readonly string[]>([]);
@@ -37,7 +43,7 @@ export class ChatPanel {
   readonly busy = input(false);
   readonly dismissible = input(true);
   readonly sendBlocked = input(false);
-  readonly contextKey = input<number | null>(null);
+  readonly contextKey = input<number | string | null>(null);
   readonly error = input('');
   readonly draft = input(new FormControl('', { nonNullable: true }));
   readonly messageSent = output<string>();
@@ -46,7 +52,26 @@ export class ChatPanel {
   readonly titleId = `chat-title-${++nextPanelId}`;
   readonly helpId = `${this.titleId}-help`;
   readonly mode = signal<'text' | 'voice'>('text');
+  readonly voiceActive = signal(false);
+  readonly muted = signal(false);
   readonly listening = signal(false);
+  private readonly waitingForReply = signal<number | null>(null);
+  readonly avatarState = computed<AgentAvatarState>(() => {
+    if (this.speaking()) return 'speaking';
+    if (this.preparingSpeech() || this.waitingForReply() !== null || this.busy()) return 'thinking';
+    if (this.listening()) return 'listening';
+    if (this.error() || this.voiceError()) return 'error';
+    return 'idle';
+  });
+  readonly voiceStatus = computed(() => {
+    if (this.speaking()) return 'RestoPilot está hablando';
+    if (this.preparingSpeech()) return 'Preparando la voz';
+    if (this.waitingForReply() !== null || this.busy()) return 'Pensando';
+    if (this.muted()) return 'Micrófono silenciado';
+    if (this.listening()) return 'Te escucho';
+    if (this.voiceActive()) return 'Activando el micrófono';
+    return 'Listo para hablar';
+  });
   readonly speaking = signal(false);
   readonly preparingSpeech = signal(false);
   readonly voiceError = signal('');
@@ -61,21 +86,36 @@ export class ChatPanel {
     webkitSpeechRecognition?: new () => Dictation;
   }) | null)?.webkitSpeechRecognition;
   private recognition?: Dictation;
-  readonly canDictate = !!this.Dictation;
   readonly canSpeak = !!this.browser?.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined';
+  readonly canConverse = !!this.Dictation && this.canSpeak;
   private readonly money = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' });
 
   constructor() {
     if (this.canSpeak && this.browser) {
       this.playback = new SpeechPlayback(this.browser.speechSynthesis, text => new SpeechSynthesisUtterance(text),
         state => { this.speaking.set(state === 'speaking'); this.preparingSpeech.set(state === 'loading'); },
-        error => this.voiceError.set(error));
+        error => {
+          if (error && this.voiceActive()) this.stopAudio();
+          this.voiceError.set(error);
+        });
     }
     this.destroyRef.onDestroy(() => this.stopAudio());
     effect(() => {
       this.contextKey();
-      this.stopAudio();
+      untracked(() => this.stopAudio());
       this.voiceError.set('');
+    });
+    effect(() => {
+      const baseline = this.waitingForReply();
+      if (baseline === null || !this.voiceActive() || this.busy()) return;
+      const reply = this.messages().slice(baseline).reverse().find(message => 'asistente' in message);
+      const failed = !!this.error();
+      untracked(() => {
+        this.waitingForReply.set(null);
+        if (failed) this.stopAudio();
+        else if (reply && 'asistente' in reply) this.playReply(reply.asistente, () => this.listen());
+        else this.listen();
+      });
     });
     effect(() => {
       const hasMessages = this.messages().length > 0;
@@ -94,6 +134,9 @@ export class ChatPanel {
     this.voiceError.set('');
     this.mode.set(mode);
     if (mode === 'text') this.focusComposer();
+    else this.browser?.requestAnimationFrame(() => {
+      if (!this.destroyRef.destroyed) this.host.nativeElement.querySelector<HTMLButtonElement>('.voice-record')?.focus();
+    });
   }
 
   onComposerKeydown(event: KeyboardEvent): void {
@@ -143,44 +186,90 @@ export class ChatPanel {
     this.playback?.stop();
   }
 
-  dictate(): void {
-    if (this.listening()) {
-      this.recognition?.stop();
+  toggleVoiceConversation(): void {
+    if (this.voiceActive()) {
+      this.stopAudio();
       return;
     }
-    if (!this.Dictation || this.busy()) return;
+    if (!this.canConverse || this.busy() || this.sendBlocked()) return;
     this.stopSpeaking();
     this.voiceError.set('');
+    this.voiceActive.set(true);
+    this.listen();
+  }
+
+  toggleMicrophone(): void {
+    if (!this.voiceActive()) return;
+    this.muted.update(value => !value);
+    if (this.muted()) this.stopListening();
+    else if (!this.speaking() && !this.preparingSpeech() && !this.busy()) this.listen();
+  }
+
+  interruptVoice(): void {
+    if (!this.voiceActive()) return;
+    this.stopSpeaking();
+    this.muted.set(false);
+    this.listen();
+  }
+
+  private listen(): void {
+    if (!this.voiceActive() || this.muted() || this.recognition || !this.Dictation) return;
+    if (this.sendBlocked()) {
+      this.stopAudio();
+      return;
+    }
     const recognition = new this.Dictation();
-    const initial = this.draft().value.trim();
     this.recognition = recognition;
     recognition.continuous = false;
     recognition.interimResults = false;
     recognition.lang = 'es-PE';
+    let transcript = '';
+    recognition.onstart = () => {
+      if (this.recognition === recognition) this.listening.set(true);
+    };
     recognition.onresult = event => {
       if (this.recognition !== recognition) return;
-      const text = Array.from(event.results, result => result[0].transcript).join(' ');
-      this.draft().setValue([initial, text].filter(Boolean).join(' ').slice(0, 2000));
+      transcript = Array.from(event.results)
+        .filter(result => result.isFinal)
+        .map(result => result[0].transcript)
+        .join(' ').trim();
     };
-    recognition.onend = () => this.finishDictation(recognition);
-    recognition.onerror = () => {
+    recognition.onend = () => {
       if (this.recognition !== recognition) return;
-      this.finishDictation(recognition);
-      this.voiceError.set('No se pudo usar el micrófono. Puedes escribir el mensaje.');
+      this.recognition = undefined;
+      this.listening.set(false);
+      if (!transcript || transcript.length > 2000 || this.busy() || this.sendBlocked()) {
+        this.stopAudio();
+        this.voiceError.set(transcript.length > 2000
+          ? 'La consulta supera los 2000 caracteres. Intenta con una pregunta más breve.'
+          : 'No se envió la consulta. Puedes volver a hablar o continuar en Chat.');
+        return;
+      }
+      this.waitingForReply.set(this.messages().length);
+      this.messageSent.emit(transcript);
+    };
+    recognition.onerror = event => {
+      if (this.recognition !== recognition) return;
+      this.stopAudio();
+      this.voiceError.set(event.error === 'no-speech'
+        ? 'No detectamos voz. Pulsa Iniciar conversación para volver a hablar.'
+        : 'No se pudo usar el micrófono. Puedes continuar en Chat.');
     };
     try {
       recognition.start();
-      this.listening.set(true);
     } catch {
-      recognition.onerror();
+      recognition.onerror({ error: 'start-failed' });
     }
   }
 
   speak(reply: ChatReply): void {
-    const synthesis = this.browser?.speechSynthesis;
-    if (!this.canSpeak || !synthesis) return;
+    if (!this.canSpeak) return;
     this.stopAudio();
     this.voiceError.set('');
+    this.playReply(reply);
+  }
+
+  private playReply(reply: ChatReply, onFinished?: () => void): void {
     const data = reply.datos;
     let details = '';
     if (data?.estadoPagos) {
@@ -197,7 +286,7 @@ export class ChatPanel {
         details = `El pico de demanda fue a las ${top[0]} con ${top[1]} pedidos.`;
       }
     }
-    this.playback?.play([reply.mensaje, details].filter(Boolean).join(' '));
+    this.playback?.play([reply.mensaje, details].filter(Boolean).join(' '), onFinished);
   }
 
   parseDishes(dishes: readonly string[]): { nombre: string; cantidad: string }[] {
@@ -226,19 +315,18 @@ export class ChatPanel {
     return this.money.format(amount);
   }
 
-  private finishDictation(recognition: Dictation): void {
-    if (this.recognition !== recognition) return;
-    this.recognition = undefined;
-    this.listening.set(false);
-    this.focusComposer();
+  private stopAudio(): void {
+    this.voiceActive.set(false);
+    this.waitingForReply.set(null);
+    this.muted.set(false);
+    this.stopListening();
+    this.stopSpeaking();
   }
 
-  private stopAudio(): void {
+  private stopListening(): void {
     const recognition = this.recognition;
     this.recognition = undefined;
     recognition?.abort();
     this.listening.set(false);
-    this.stopSpeaking();
   }
-
 }

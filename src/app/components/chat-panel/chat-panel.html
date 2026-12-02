@@ -1,7 +1,7 @@
     <aside class="panel" [attr.aria-labelledby]="titleId" (keydown.escape)="close()">
       <header class="header">
         <h2 [id]="titleId">{{ title() }}</h2>
-        <button mat-button class="new-conversation" type="button" [disabled]="busy()" (click)="newConversation()">＋ Nueva consulta</button>
+        <button mat-button class="new-conversation" type="button" [disabled]="busy()" (click)="newConversation()">＋ Nuevo chat</button>
         @if (dismissible()) {
           <button mat-icon-button class="close" type="button" aria-label="Cerrar chat" (click)="close()">
             <img src="assets/asistente/cerrar.svg" alt="" width="24" height="24">
@@ -21,23 +21,41 @@
       </nav>
       <ng-content select="[chat-context]" />
       </div>
-      <div class="chat-log" role="log" aria-label="Conversación">
-        @if (mode() === 'voice') {
-          <section class="voice-stage" aria-label="Consulta por voz" [class.is-listening]="listening()">
-            <div class="voice-avatar"><img src="assets/asistente/mascota.svg" alt="" width="72" height="72"></div>
-            <h3>{{ listening() ? 'Te escucho' : 'Hablemos' }}</h3>
-            <p>{{ canDictate ? 'Activa el micrófono. Podrás revisar lo que dijiste antes de enviarlo.' : 'Tu navegador no admite dictado. Puedes continuar en Chat.' }}</p>
-            @if (canDictate) {
-              <button mat-flat-button class="voice-record" type="button" [disabled]="busy()"
-                [attr.aria-pressed]="listening()" (click)="dictate()">
-                {{ listening() ? 'Detener dictado' : 'Hablar con el asistente' }}
-              </button>
+      <ng-content select="[chat-history-panel]" />
+      @if (mode() === 'voice') {
+        <section class="voice-stage" aria-label="Conversación por voz">
+          <rp-agent-avatar class="voice-avatar" [state]="avatarState()" [variant]="avatarVariant()" />
+          <div class="voice-caption">
+            <h3>RestoPilot</h3>
+            @if (canConverse) {
+              <p class="voice-state" role="status">{{ voiceStatus() }}</p>
             }
-          </section>
-        }
+          </div>
+          @if (canConverse) {
+            <button mat-flat-button class="voice-record" type="button"
+              [disabled]="!voiceActive() && (busy() || sendBlocked())" (click)="toggleVoiceConversation()">
+              {{ voiceActive() ? 'Terminar conversación' : 'Iniciar conversación' }}
+            </button>
+            <div class="voice-controls">
+              @if (voiceActive()) {
+                <button mat-button type="button" (click)="toggleMicrophone()">
+                  {{ muted() ? 'Activar micrófono' : 'Silenciar' }}
+                </button>
+                @if (speaking() || preparingSpeech()) {
+                  <button mat-button type="button" (click)="interruptVoice()">Interrumpir</button>
+                }
+              }
+              <button mat-button type="button" (click)="setMode('text')">Volver al chat</button>
+            </div>
+          } @else {
+            <p>Tu navegador no admite conversaciones por voz. Puedes continuar en Chat.</p>
+          }
+        </section>
+      }
+      <div class="chat-log" role="log" aria-label="Conversación">
         @if (!messages().length && mode() === 'text') {
           <div class="welcome">
-            <span class="welcome-symbol" aria-hidden="true">✦</span>
+            <rp-agent-avatar class="welcome-avatar" [state]="avatarState()" [variant]="avatarVariant()" />
             <h3>{{ welcomeTitle() }}</h3>
             <p>{{ greeting() }}</p>
             @if (suggestions().length) {
@@ -174,7 +192,7 @@
                   }
                 }
               }
-              @if (canSpeak) {
+              @if (canSpeak && mode() === 'text') {
                 <button mat-button class="listen-reply" type="button" (click)="speak(message.asistente)">
                   <img src="assets/asistente/escuchar.svg" alt="" width="20" height="20">
                   Escuchar respuesta
@@ -186,27 +204,33 @@
         }
         <ng-content select="[chat-actions]" />
       </div>
-      <div class="status" role="status" aria-live="polite">
-        @if (preparingSpeech()) { <p>Preparando lectura…</p> }
-        @if (busy()) { <p>Consultando al asistente…</p> }
-        @if (listening()) { <p>Escuchando… Detén el dictado para revisar y editar el texto.</p> }
-      </div>
-      @if (speaking() || preparingSpeech()) {
-        <button mat-button type="button" (click)="stopSpeaking()">Detener lectura</button>
-      }
+      <ng-content select="[chat-footer-actions]" />
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       @if (voiceError()) { <p class="error" role="alert">{{ voiceError() }}</p> }
-      <form class="composer" (submit)="$event.preventDefault(); send()">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ mode() === 'voice' ? 'Revisa tu mensaje dictado' : 'Pregunta lo que necesites' }}</mat-label>
-          <textarea matInput rows="1" maxlength="2000" [readonly]="listening()"
-            aria-label="Mensaje para el asistente"
-            (keydown)="onComposerKeydown($event)" [attr.aria-describedby]="helpId" [formControl]="draft()"></textarea>
-          <button mat-icon-button matSuffix class="send" type="submit" aria-label="Enviar mensaje"
-            [disabled]="busy() || sendBlocked() || listening() || !draft().value.trim() || draft().value.length > 2000">
-            <img src="assets/asistente/enviar.svg" alt="" width="24" height="24">
-          </button>
-        </mat-form-field>
-      </form>
-      <p class="help" [id]="helpId">{{ mode() === 'voice' ? 'Revisa el texto y pulsa enviar.' : 'Enter para enviar. Shift + Enter para una nueva línea.' }} Máximo 2000 caracteres.</p>
+      @if (mode() === 'text') {
+        <div class="status" role="status" aria-live="polite">
+          @if (messages().length && (busy() || preparingSpeech() || speaking())) {
+            <rp-agent-avatar [state]="avatarState()" [variant]="avatarVariant()" />
+          }
+          @if (preparingSpeech()) { <p>Preparando lectura…</p> }
+          @if (busy()) { <p>Consultando al asistente…</p> }
+          @if (speaking()) { <p>Leyendo la respuesta…</p> }
+        </div>
+        @if (speaking() || preparingSpeech()) {
+          <button mat-button type="button" (click)="stopSpeaking()">Detener lectura</button>
+        }
+        <form class="composer" (submit)="$event.preventDefault(); send()">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Pregunta lo que necesites</mat-label>
+            <textarea matInput rows="1" maxlength="2000"
+              aria-label="Mensaje para el asistente"
+              (keydown)="onComposerKeydown($event)" [attr.aria-describedby]="helpId" [formControl]="draft()"></textarea>
+            <button mat-icon-button matSuffix class="send" type="submit" aria-label="Enviar mensaje"
+              [disabled]="busy() || sendBlocked() || !draft().value.trim() || draft().value.length > 2000">
+              <img src="assets/asistente/enviar.svg" alt="" width="24" height="24">
+            </button>
+          </mat-form-field>
+        </form>
+        <p class="help" [id]="helpId">Enter para enviar. Shift + Enter para una nueva línea. Máximo 2000 caracteres.</p>
+      }
     </aside>

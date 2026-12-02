@@ -22,7 +22,7 @@ export class SpeechPlayback {
     this.synthesis.cancel();
   }
 
-  play(text: string): void {
+  play(text: string, onFinished?: () => void): void {
     this.stop();
     this.error('');
     const speech = this.createUtterance(text);
@@ -38,9 +38,13 @@ export class SpeechPlayback {
       this.cleanup();
       this.state('speaking');
     };
-    speech.onend = () => { if (this.current === speech) this.stop(); };
+    speech.onend = () => {
+      if (this.current !== speech) return;
+      this.stop();
+      onFinished?.();
+    };
     speech.onerror = event => fail(event.error === 'not-allowed'
-      ? 'Chrome bloqueó la lectura. Permite el sonido del sitio y vuelve a pulsar Escuchar respuesta.'
+      ? 'El navegador bloqueó la voz. Revisa los permisos de audio y vuelve a intentarlo.'
       : 'No se pudo reproducir la voz. Revisa la salida de audio y vuelve a intentarlo.');
 
     const start = () => {
@@ -53,17 +57,17 @@ export class SpeechPlayback {
       speech.volume = 1;
       speech.rate = 1;
       speech.pitch = 1;
-      this.timer = setTimeout(() => fail('La voz no llegó a iniciarse. Revisa que Chrome permita sonido y que Windows tenga una salida de audio activa.'), 8000);
+      this.timer = setTimeout(() => fail('La voz no llegó a iniciarse. Revisa los permisos de audio y la salida de sonido.'), 8000);
       try {
         if (this.synthesis.paused) this.synthesis.resume();
         this.synthesis.speak(speech);
-      } catch { fail('No se pudo iniciar la lectura. Vuelve a pulsar Escuchar respuesta.'); }
+      } catch { fail('No se pudo iniciar la lectura. Vuelve a intentarlo.'); }
     };
     if (this.synthesis.getVoices().length) start();
     else {
       this.voicesReady = start;
       this.synthesis.addEventListener('voiceschanged', start);
-      this.timer = setTimeout(() => fail('No hay una voz disponible. Activa una voz en Windows y vuelve a abrir Chrome.'), 5000);
+      this.timer = setTimeout(() => fail('No hay una voz disponible. Revisa las voces instaladas en tu dispositivo.'), 5000);
       start();
     }
   }
