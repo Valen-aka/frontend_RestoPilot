@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),esbuild=require('esbuild');
-const out=esbuild.buildSync({entryPoints:['src/app/core/models/mesas.model.ts'],bundle:true,platform:'node',format:'cjs',write:false}),sandbox={module:{exports:{}},exports:{},require};vm.runInNewContext(out.outputFiles[0].text,sandbox);const {readMesa,readMesas,mesaRequestValid,projectMesas,buildSalonGrid,matchSalonGridCoord,salonSlotCoord}=sandbox.module.exports;
+const out=esbuild.buildSync({entryPoints:['src/app/core/models/mesas.model.ts'],bundle:true,platform:'node',format:'cjs',write:false}),sandbox={module:{exports:{}},exports:{},require};vm.runInNewContext(out.outputFiles[0].text,sandbox);const {readMesa,readMesas,mesaRequestValid,projectMesas,buildSalonGrid,buildClientSalonGrid,matchSalonGridCoord,salonSlotCoord}=sandbox.module.exports;
 const mesa=(id,patch={})=>({id,restauranteId:7,restauranteNombre:'Prueba',numero:id,capacidad:4,coordenadaX:10,coordenadaY:20,activo:true,...patch});
 test('lectura propia conserva inactivas y coordenadas heredadas nulas sin mutar',()=>{const row=mesa(1,{activo:false,coordenadaX:null}),result=readMesas([row],7);assert.equal(result[0].activo,false);assert.equal(result[0].coordenadaX,null);assert(Object.isFrozen(result));assert(Object.isFrozen(result[0]));assert.notEqual(row,result[0]);});
 test('rechaza identidad ajena, respuesta equivocada, coordenadas inválidas y números fuera de contrato',()=>{for(const patch of [{restauranteId:8},{id:0},{capacidad:1.5},{numero:2147483648},{coordenadaX:Infinity},{coordenadaY:undefined},{activo:'false'}])assert.throws(()=>readMesa(mesa(1,patch),7,1));assert.throws(()=>readMesa(mesa(2),7,1));});
@@ -35,4 +35,25 @@ test('cuadrícula evita superposiciones heredadas y libera casillero al mover me
  const slot=matchSalonGridCoord(240,220);
  assert.equal(slot.row,1);assert.equal(slot.col,1);assert.equal(slot.label,'Fila 2 · Columna 2');
  assert.equal(JSON.stringify(salonSlotCoord(1,2)),JSON.stringify({row:1,col:2,x:420,y:220,label:'Fila 2 · Columna 3'}));
+});
+test('cuadrícula del cliente respeta posiciones reales y espacios en blanco entre mesas',()=>{
+ const clientTables=[
+  {id:1,numero:'Mesa 01',x:60,y:60},
+  {id:2,numero:'Mesa 02',x:420,y:60},
+  {id:3,numero:'Mesa 03',x:240,y:220}
+ ];
+ const cells=buildClientSalonGrid(
+  clientTables,
+  m=>parseInt(m.numero.replace(/\D/g,''),10)||m.id,
+  m=>m.x??null,
+  m=>m.y??null
+ );
+ assert.equal(cells.length,6);
+ assert.equal(cells[0].item.id,1);
+ assert.equal(cells[1].item,null);
+ assert.equal(cells[2].item.id,2);
+ assert.equal(cells[3].item,null);
+ assert.equal(cells[4].item.id,3);
+ assert.equal(cells[5].item,null);
+ assert.equal(buildClientSalonGrid([],m=>m.id,()=>null,()=>null).length,0);
 });

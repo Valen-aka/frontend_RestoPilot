@@ -285,8 +285,8 @@ export class ReservaStore {
         zona: inferirZona(m.numero, m.coordenadaX),
         disponible: estaDisponible,
         motivoNoDisponible: motivo,
-        x: m.coordenadaX ?? ((m.numero * 18) % 85 + 5),
-        y: m.coordenadaY ?? ((m.numero * 22) % 65 + 15)
+        x: m.coordenadaX ?? undefined,
+        y: m.coordenadaY ?? undefined
       };
     });
     this.mesas.set(mapeadas);

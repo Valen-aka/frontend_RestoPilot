@@ -81,8 +81,8 @@
   justify-content: center;
   align-items: center;
   width: 100%;
-  padding-top: 6px;
-  padding-bottom: 2px;
+  padding-top: 22px;
+  padding-bottom: 10px;
 }
 
 /* ==========================================================================
@@ -118,6 +118,12 @@
   outline: 3px solid #15324e !important;
   outline-offset: 4px !important;
   border-radius: 14px;
+}
+
+.table-empty-space {
+  width: 82px;
+  height: 98px;
+  pointer-events: none;
 }
 
 /* Pestañas de sillas superior e inferior */
@@ -311,6 +317,16 @@
     border-radius: 12px;
   }
 
+  .table-empty-space {
+    width: 68px;
+    height: 82px;
+  }
+
+  .wall-bottom {
+    padding-top: 20px;
+    padding-bottom: 12px;
+  }
+
   .table-num {
     font-size: 16px;
   }
@@ -358,6 +374,11 @@
     width: 58px;
     height: 56px;
     border-radius: 10px;
+  }
+
+  .table-empty-space {
+    width: 58px;
+    height: 76px;
   }
 
   .table-num {

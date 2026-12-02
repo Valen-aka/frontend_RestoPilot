@@ -46,6 +46,12 @@ export interface SalonGridCell extends SalonSlotCoord {
   readonly offGrid:boolean;
 }
 
+export interface ClientSalonGridCell<T> extends SalonSlotCoord {
+  readonly key:string;
+  readonly item:T|null;
+  readonly offGrid:boolean;
+}
+
 export function salonSlotCoord(row:number,col:number):SalonSlotCoord {
   return {
     row,
@@ -71,6 +77,46 @@ export function sameSalonCoord(ax:number|null,ay:number|null,bx:number|null,by:n
   return Math.abs(ax-bx)<=0.5&&Math.abs(ay-by)<=0.5;
 }
 
+/** Asigna elementos por su coordenada canónica o en la primera celda libre sin colisiones. */
+function assignSalonSlots<T>(
+  items:readonly T[],
+  getNumero:(item:T)=>number,
+  getX:(item:T)=>number|null,
+  getY:(item:T)=>number|null
+):{occupied:Map<string,{item:T;offGrid:boolean}>;maxRow:number} {
+  const sorted=[...items].sort((a,b)=>getNumero(a)-getNumero(b));
+  const occupied=new Map<string,{item:T;offGrid:boolean}>();
+  const overflow:T[]=[];
+
+  for(const item of sorted){
+    const matched=matchSalonGridCoord(getX(item),getY(item));
+    if(matched){
+      const key=`${matched.row}:${matched.col}`;
+      if(!occupied.has(key)){
+        occupied.set(key,{item,offGrid:false});
+        continue;
+      }
+    }
+    overflow.push(item);
+  }
+
+  let nextRow=0,nextCol=0;
+  for(const item of overflow){
+    while(occupied.has(`${nextRow}:${nextCol}`)){
+      nextCol++;
+      if(nextCol>=SALON_GRID_COLS){nextCol=0;nextRow++;}
+    }
+    occupied.set(`${nextRow}:${nextCol}`,{item,offGrid:true});
+  }
+
+  let maxRow=-1;
+  for(const k of occupied.keys()){
+    const r=Number(k.split(':')[0]);
+    if(r>maxRow)maxRow=r;
+  }
+  return {occupied,maxRow};
+}
+
 /**
  * Construye una cuadrícula ordenada de 3 columnas alineada con el diseño del salón cliente.
  * Coloca mesas coincidentes en su celda canónica y reubica visualmente las heredadas/superpuestas
@@ -80,30 +126,12 @@ export function buildSalonGrid(
   rows:readonly MesaResponse[],
   options?:{editingMesaId?:number|null;targetX?:number|null;targetY?:number|null}
 ):readonly SalonGridCell[] {
-  const sorted=[...rows].sort((a,b)=>a.numero-b.numero);
-  const occupied=new Map<string,{mesa:MesaResponse;offGrid:boolean}>();
-  const overflow:MesaResponse[]=[];
-
-  for(const m of sorted){
-    const matched=matchSalonGridCoord(m.coordenadaX,m.coordenadaY);
-    if(matched){
-      const key=`${matched.row}:${matched.col}`;
-      if(!occupied.has(key)){
-        occupied.set(key,{mesa:m,offGrid:false});
-        continue;
-      }
-    }
-    overflow.push(m);
-  }
-
-  let nextRow=0,nextCol=0;
-  for(const m of overflow){
-    while(occupied.has(`${nextRow}:${nextCol}`)){
-      nextCol++;
-      if(nextCol>=SALON_GRID_COLS){nextCol=0;nextRow++;}
-    }
-    occupied.set(`${nextRow}:${nextCol}`,{mesa:m,offGrid:true});
-  }
+  const {occupied,maxRow:baseMaxRow}=assignSalonSlots(
+    rows,
+    r=>r.numero,
+    r=>r.coordenadaX,
+    r=>r.coordenadaY
+  );
 
   const editingId=options?.editingMesaId??null;
   const targetSlot=matchSalonGridCoord(options?.targetX??null,options?.targetY??null);
@@ -112,7 +140,7 @@ export function buildSalonGrid(
 
   if(editingId!==null){
     for(const [k,v] of occupied){
-      if(v.mesa.id===editingId){editingOrigKey=k;editingMesa=v.mesa;break;}
+      if(v.item.id===editingId){editingOrigKey=k;editingMesa=v.item;break;}
     }
   }
 
@@ -123,11 +151,7 @@ export function buildSalonGrid(
     editingOrigKey!==`${targetSlot.row}:${targetSlot.col}`
   );
 
-  let maxRow=-1;
-  for(const k of occupied.keys()){
-    const r=Number(k.split(':')[0]);
-    if(r>maxRow)maxRow=r;
-  }
+  let maxRow=baseMaxRow;
   if(targetSlot&&targetSlot.row>maxRow)maxRow=targetSlot.row;
 
   const totalRows=Math.max(2,maxRow+2);
@@ -143,7 +167,37 @@ export function buildSalonGrid(
       cells.push({
         ...coord,
         key,
-        mesa:entry?.mesa??null,
+        mesa:entry?.item??null,
+        offGrid:entry?.offGrid??false
+      });
+    }
+  }
+  return cells;
+}
+
+/**
+ * Construye la cuadrícula del cliente respetando las coordenadas y espacios vacíos
+ * configurados por el dueño, sin agregar filas libres extras al final.
+ */
+export function buildClientSalonGrid<T>(
+  items:readonly T[],
+  getNumero:(item:T)=>number,
+  getX:(item:T)=>number|null,
+  getY:(item:T)=>number|null
+):readonly ClientSalonGridCell<T>[] {
+  if(!items.length)return [];
+  const {occupied,maxRow}=assignSalonSlots(items,getNumero,getX,getY);
+  const totalRows=maxRow+1;
+  const cells:ClientSalonGridCell<T>[]=[];
+  for(let r=0;r<totalRows;r++){
+    for(let c=0;c<SALON_GRID_COLS;c++){
+      const coord=salonSlotCoord(r,c);
+      const key=`${r}:${c}`;
+      const entry=occupied.get(key)??null;
+      cells.push({
+        ...coord,
+        key,
+        item:entry?.item??null,
         offGrid:entry?.offGrid??false
       });
     }

@@ -16,35 +16,39 @@
       <span class="wall-label">VENTANA · VISTA AL JARDÍN</span>
     </div>
 
-    <!-- Distribución de Mesas en 3 columnas -->
+    <!-- Distribución de Mesas en 3 columnas respetando espacios vacíos -->
     <div class="tables-grid">
-      @for (mesa of mesasOrdenadas; track mesa.id) {
-        <button
-          type="button"
-          class="table-btn"
-          [ngClass]="{
-            'is-available': mesa.disponible,
-            'is-occupied': !mesa.disponible,
-            'is-selected': mesaSeleccionadaId === mesa.id,
-            'is-insufficient': esMesaInsuficiente(mesa)
-          }"
-          [disabled]="soloLectura || !mesa.disponible"
-          (click)="onSeleccionarMesa(mesa)"
-          [attr.title]="mesa.motivoNoDisponible || null"
-          [attr.aria-label]="'Mesa ' + obtenerNumeroDosDigitos(mesa.numero) + ', ' + mesa.capacidad + ' personas, ' + (mesa.disponible ? 'disponible' : 'no disponible' + (mesa.motivoNoDisponible ? ' (' + mesa.motivoNoDisponible + ')' : '')) + (mesaSeleccionadaId === mesa.id ? ', seleccionada' : '')">
+      @for (cell of salonCells; track cell.key) {
+        @if (cell.item; as mesa) {
+          <button
+            type="button"
+            class="table-btn"
+            [ngClass]="{
+              'is-available': mesa.disponible,
+              'is-occupied': !mesa.disponible,
+              'is-selected': mesaSeleccionadaId === mesa.id,
+              'is-insufficient': esMesaInsuficiente(mesa)
+            }"
+            [disabled]="soloLectura || !mesa.disponible"
+            (click)="onSeleccionarMesa(mesa)"
+            [attr.title]="mesa.motivoNoDisponible || null"
+            [attr.aria-label]="'Mesa ' + obtenerNumeroDosDigitos(mesa.numero) + ', ' + mesa.capacidad + ' personas, ' + (mesa.disponible ? 'disponible' : 'no disponible' + (mesa.motivoNoDisponible ? ' (' + mesa.motivoNoDisponible + ')' : '')) + (mesaSeleccionadaId === mesa.id ? ', seleccionada' : '')">
 
-          <!-- Pestaña superior de silla -->
-          <span class="chair-tab top" aria-hidden="true"></span>
+            <!-- Pestaña superior de silla -->
+            <span class="chair-tab top" aria-hidden="true"></span>
 
-          <!-- Tablero de la mesa -->
-          <div class="table-body">
-            <span class="table-num">{{ obtenerNumeroDosDigitos(mesa.numero) }}</span>
-            <span class="table-capacity">{{ mesa.capacidad }} pers.</span>
-          </div>
+            <!-- Tablero de la mesa -->
+            <div class="table-body">
+              <span class="table-num">{{ obtenerNumeroDosDigitos(mesa.numero) }}</span>
+              <span class="table-capacity">{{ mesa.capacidad }} pers.</span>
+            </div>
 
-          <!-- Pestaña inferior de silla -->
-          <span class="chair-tab bottom" aria-hidden="true"></span>
-        </button>
+            <!-- Pestaña inferior de silla -->
+            <span class="chair-tab bottom" aria-hidden="true"></span>
+          </button>
+        } @else {
+          <div class="table-empty-space" aria-hidden="true"></div>
+        }
       }
     </div>
 

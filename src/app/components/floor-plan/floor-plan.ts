@@ -3,6 +3,7 @@ import {CommonModule} from '@angular/common';
 import {MatIconModule} from '@angular/material/icon';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MesaPlano} from '../../pages/cliente/reserva-ui/reserva.model';
+import {buildClientSalonGrid, ClientSalonGridCell} from '../../core/models/mesas.model';
 
 /**
  * Componente transversal y reutilizable para el plano interactivo del salón.
@@ -10,7 +11,7 @@ import {MesaPlano} from '../../pages/cliente/reserva-ui/reserva.model';
  * Implementa la distribución estándar común solicitada (US05, US06):
  * - Salón principal unificado
  * - Ventana con vista al jardín (superior)
- * - Cuadrícula simétrica de 3 columnas de mesas
+ * - Cuadrícula simétrica de 3 columnas respetando posiciones y espacios en blanco configurados
  * - Puesto de recepción y entrada principal (inferior)
  * - Estados visuales: Disponible (verde), No disponible (gris), Seleccionada (azul marino)
  */
@@ -39,6 +40,15 @@ export class FloorPlan {
       const numB = parseInt(b.numero.replace(/\D/g, ''), 10) || b.id;
       return numA - numB;
     });
+  }
+
+  get salonCells(): readonly ClientSalonGridCell<MesaPlano>[] {
+    return buildClientSalonGrid(
+      this.mesas,
+      m => parseInt(m.numero.replace(/\D/g, ''), 10) || m.id,
+      m => (typeof m.x === 'number' && Number.isFinite(m.x) ? m.x : null),
+      m => (typeof m.y === 'number' && Number.isFinite(m.y) ? m.y : null)
+    );
   }
 
   get fechaFormateada(): string {
