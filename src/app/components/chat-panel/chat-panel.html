@@ -125,9 +125,9 @@
                         <span class="kpi-value">{{ payments.pagosPendientes }}</span>
                       </div>
                     </div>
-                    @if (payments.metodosPagoUtilizados | keyvalue; as methods) {
+                    @if (paymentRows(payments.metodosPagoUtilizados); as methods) {
                       @if (methods.length) {
-                        <p class="indicator-subtitle">Métodos de pago utilizados</p>
+                        <p class="indicator-subtitle">Pagos confirmados por método</p>
                         <table class="report-table" aria-label="Métodos de pago">
                           <thead>
                             <tr>
@@ -138,7 +138,7 @@
                           <tbody>
                             @for (method of methods; track method.key) {
                               <tr>
-                                <td>{{ method.key }}</td>
+                                <td>{{ method.label }}</td>
                                 <td class="td-qty"><strong>{{ method.value }}</strong></td>
                               </tr>
                             }
