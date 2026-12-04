@@ -118,6 +118,113 @@ export class AssistantChat {
     return this.restaurants().filter(local => this.normalize(local.nombre).includes(query));
   });
   private pendingQuestion = '';
+  private lastAdminTopic = '';
+  readonly periodYears = [2026] as const;
+  readonly periodMonths = [
+    { value: 1, short: 'Ene', name: 'Enero' },
+    { value: 2, short: 'Feb', name: 'Febrero' },
+    { value: 3, short: 'Mar', name: 'Marzo' },
+    { value: 4, short: 'Abr', name: 'Abril' },
+    { value: 5, short: 'May', name: 'Mayo' },
+    { value: 6, short: 'Jun', name: 'Junio' },
+    { value: 7, short: 'Jul', name: 'Julio' },
+    { value: 8, short: 'Ago', name: 'Agosto' },
+    { value: 9, short: 'Set', name: 'Setiembre' },
+    { value: 10, short: 'Oct', name: 'Octubre' },
+    { value: 11, short: 'Nov', name: 'Noviembre' },
+    { value: 12, short: 'Dic', name: 'Diciembre' },
+  ] as const;
+  readonly periodBound = signal<'from' | 'to' | null>(null);
+  readonly pickerStep = signal<'year' | 'month' | 'day'>('year');
+  readonly pickerYear = signal<number>(2026);
+  readonly pickerMonth = signal<number | null>(null);
+  readonly periodFrom = signal<string | null>(null);
+  readonly periodTo = signal<string | null>(null);
+  readonly pickerMonthName = computed(() =>
+    this.periodMonths.find(m => m.value === this.pickerMonth())?.name ?? '');
+  readonly pickerDays = computed(() => {
+    const month = this.pickerMonth();
+    if (!month) return [] as readonly number[];
+    const count = new Date(this.pickerYear(), month, 0).getDate();
+    return Array.from({ length: count }, (_, i) => i + 1);
+  });
+  readonly periodRangeInvalid = computed(() => {
+    const from = this.periodFrom();
+    const to = this.periodTo();
+    return Boolean(from && to && to < from);
+  });
+
+  needsPeriodClarification(reply: ChatReply): boolean {
+    return !this.client()
+      && reply.estado === 'CLARIFICATION_REQUIRED'
+      && /mes|rango|fecha|per[ií]odo|inicio|fin/i.test(reply.mensaje);
+  }
+
+  openPeriodBound(bound: 'from' | 'to'): void {
+    if (this.periodBound() === bound) {
+      this.periodBound.set(null);
+      return;
+    }
+    this.periodBound.set(bound);
+    this.pickerStep.set('year');
+    this.pickerYear.set(2026);
+    this.pickerMonth.set(null);
+  }
+
+  selectPickerYear(year: number): void {
+    this.pickerYear.set(year);
+    this.pickerMonth.set(null);
+    this.pickerStep.set('month');
+  }
+
+  selectPickerMonth(month: number): void {
+    this.pickerMonth.set(month);
+    this.pickerStep.set('day');
+  }
+
+  selectPickerDay(day: number): void {
+    const bound = this.periodBound();
+    const month = this.pickerMonth();
+    if (!bound || !month) return;
+    const iso = `${this.pickerYear()}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    if (bound === 'from') {
+      this.periodFrom.set(iso);
+      const currentTo = this.periodTo();
+      if (currentTo && iso > currentTo) this.periodTo.set(null);
+      if (!this.periodTo()) {
+        this.periodBound.set('to');
+        this.pickerStep.set('year');
+        this.pickerMonth.set(null);
+      } else {
+        this.periodBound.set(null);
+      }
+      return;
+    }
+    this.periodTo.set(iso);
+    this.periodBound.set(null);
+  }
+
+  clearPeriodSelection(): void {
+    this.periodFrom.set(null);
+    this.periodTo.set(null);
+    this.periodBound.set(null);
+    this.pickerStep.set('year');
+    this.pickerMonth.set(null);
+  }
+
+  confirmPeriodRange(): void {
+    const from = this.periodFrom();
+    const to = this.periodTo();
+    if (!from || !to || this.periodRangeInvalid() || this.busy()) return;
+    const topic = this.lastAdminTopic;
+    let prefix = 'Reporte';
+    if (/demanda|pico|hora/i.test(topic)) prefix = 'Horarios de mayor demanda';
+    else if (/plato|vendid/i.test(topic)) prefix = 'Platos más vendidos';
+    else if (/pago|cobr|m[eé]todo/i.test(topic)) prefix = 'Estado de pagos';
+    else if (/atenci[oó]n|reserv|volumen/i.test(topic)) prefix = 'Volumen de atención';
+    this.clearPeriodSelection();
+    this.send(`${prefix} del ${from} al ${to}`);
+  }
   private normalize(value: string): string {
     return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   }
@@ -127,6 +234,8 @@ export class AssistantChat {
     this.choosingRestaurant.set(false);
     this.restaurantSearch.reset();
     this.pendingQuestion = '';
+    this.lastAdminTopic = '';
+    this.clearPeriodSelection();
     const local = this.restaurants().find(item => item.id === id);
     if (local && this.chatId() && this.history() !== null && !question) {
       this.send('Escoge ' + local.nombre);
@@ -140,6 +249,8 @@ export class AssistantChat {
     if (this.busy()) return;
     this.restaurant.setValue(null);
     this.pendingQuestion = '';
+    this.lastAdminTopic = '';
+    this.clearPeriodSelection();
     this.restaurantSearch.reset();
     this.choosingRestaurant.set(false);
   }
@@ -316,6 +427,10 @@ export class AssistantChat {
     const isClient = this.client();
     const restaurantId = isClient ? this.selectedRestaurant()?.id ?? null : this.administrativeRestaurant()!.id;
     const version = this.contextVersion;
+    if (!isClient && !/^(?:Horarios de mayor demanda|Platos más vendidos|Estado de pagos|Volumen de atención|Reporte)\s+del\s+\d{4}-\d{2}-\d{2}/i.test(mensaje)) {
+      this.lastAdminTopic = mensaje;
+    }
+    this.clearPeriodSelection();
     this.selectedKitchenOrders.set([]);
     this.selectedDishes.set([]);
     this.error.set('');
@@ -543,6 +658,8 @@ export class AssistantChat {
     this.historyOpen.set(false);
     this.deletePending.set(null);
     this.pendingQuestion = '';
+    this.lastAdminTopic = '';
+    this.clearPeriodSelection();
     this.choosingRestaurant.set(false);
     this.restaurantSearch.reset();
     this.contextVersion++;

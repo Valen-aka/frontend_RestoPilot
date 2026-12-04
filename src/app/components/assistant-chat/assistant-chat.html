@@ -486,6 +486,101 @@
           }
         </div>
       }
+      @if (isLatestReply(reply) && needsPeriodClarification(reply) && !confirmation() && !busy()) {
+        <section class="period-clarification" aria-label="Selector guiado de período">
+          <p class="period-help">Elige el rango de fechas paso a paso:</p>
+          <div class="period-bounds">
+            <button
+              type="button"
+              class="period-bound-btn"
+              [class.is-active]="periodBound() === 'from'"
+              [class.is-filled]="!!periodFrom()"
+              (click)="openPeriodBound('from')">
+              {{ periodFrom() ? 'Desde: ' + periodFrom() : 'Desde' }}
+            </button>
+            <button
+              type="button"
+              class="period-bound-btn"
+              [class.is-active]="periodBound() === 'to'"
+              [class.is-filled]="!!periodTo()"
+              (click)="openPeriodBound('to')">
+              {{ periodTo() ? 'Hasta: ' + periodTo() : 'Hasta' }}
+            </button>
+          </div>
+
+          @if (periodBound(); as activeBound) {
+            <div class="period-picker" role="region" [attr.aria-label]="'Seleccionar fecha ' + (activeBound === 'from' ? 'Desde' : 'Hasta')">
+              <div class="period-picker-head">
+                <strong>
+                  @switch (pickerStep()) {
+                    @case ('year') { {{ activeBound === 'from' ? 'Desde' : 'Hasta' }} · Elige el año }
+                    @case ('month') { {{ activeBound === 'from' ? 'Desde' : 'Hasta' }} · {{ pickerYear() }} · Elige el mes }
+                    @case ('day') { {{ activeBound === 'from' ? 'Desde' : 'Hasta' }} · {{ pickerMonthName() }} {{ pickerYear() }} · Elige el día }
+                  }
+                </strong>
+                @if (pickerStep() === 'month') {
+                  <button mat-button type="button" (click)="pickerStep.set('year')">← Año</button>
+                } @else if (pickerStep() === 'day') {
+                  <button mat-button type="button" (click)="pickerStep.set('month')">← Meses</button>
+                }
+              </div>
+
+              @switch (pickerStep()) {
+                @case ('year') {
+                  <div class="picker-grid years">
+                    @for (year of periodYears; track year) {
+                      <button mat-stroked-button type="button" class="picker-cell" (click)="selectPickerYear(year)">
+                        {{ year }}
+                      </button>
+                    }
+                  </div>
+                }
+                @case ('month') {
+                  <div class="picker-grid months">
+                    @for (month of periodMonths; track month.value) {
+                      <button mat-stroked-button type="button" class="picker-cell" (click)="selectPickerMonth(month.value)">
+                        {{ month.short }}
+                      </button>
+                    }
+                  </div>
+                }
+                @case ('day') {
+                  <div class="picker-grid days">
+                    @for (day of pickerDays(); track day) {
+                      <button mat-stroked-button type="button" class="picker-cell day-cell" (click)="selectPickerDay(day)">
+                        {{ day }}
+                      </button>
+                    }
+                  </div>
+                }
+              }
+            </div>
+          }
+
+          @if (periodFrom() || periodTo()) {
+            <div class="period-confirm-bar">
+              <p class="period-summary">
+                <span><strong>Desde:</strong> {{ periodFrom() ?? 'Por elegir' }}</span>
+                <span><strong>Hasta:</strong> {{ periodTo() ?? 'Por elegir' }}</span>
+              </p>
+              @if (periodRangeInvalid()) {
+                <p class="period-error" role="alert">La fecha «Hasta» debe ser igual o posterior a «Desde».</p>
+              }
+              <div class="period-confirm-actions">
+                <button mat-button type="button" (click)="clearPeriodSelection()">Limpiar</button>
+                <button
+                  mat-flat-button
+                  color="primary"
+                  type="button"
+                  [disabled]="!periodFrom() || !periodTo() || periodRangeInvalid() || busy()"
+                  (click)="confirmPeriodRange()">
+                  Confirmar y consultar
+                </button>
+              </div>
+            </div>
+          }
+        </section>
+      }
     </ng-template>
     <rp-chat-panel #panel
       [avatarVariant]="client() ? 'client' : 'admin'"

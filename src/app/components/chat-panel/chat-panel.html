@@ -176,6 +176,9 @@
                     @if (items.length) {
                       <div class="report-block">
                         <p class="indicator-title">Horarios de mayor demanda</p>
+                        @if (getPeakSummary(demand); as summary) {
+                          <p class="peak-summary">{{ summary }}</p>
+                        }
                         <div class="chart-bars" role="region" aria-label="Gráfico de horarios de mayor demanda">
                           @for (item of items; track item.hora) {
                             <div class="chart-bar-row" [class.is-peak]="item.isPeak">

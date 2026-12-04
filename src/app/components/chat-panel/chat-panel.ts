@@ -284,8 +284,14 @@ export class ChatPanel {
     } else if (data?.horariosMayorDemanda) {
       const entries = Object.entries(data.horariosMayorDemanda);
       if (entries.length) {
-        const top = entries.reduce((max, curr) => curr[1] > max[1] ? curr : max, entries[0]);
-        details = `El pico de demanda fue a las ${top[0]} con ${top[1]} pedidos.`;
+        const maxVal = Math.max(...entries.map(([, v]) => v));
+        const peaks = entries.filter(([, v]) => v === maxVal).map(([h]) => h);
+        const horarios = peaks.length > 1
+          ? `${peaks.slice(0, -1).join(', ')} y ${peaks[peaks.length - 1]}`
+          : peaks[0];
+        details = peaks.length > 1
+          ? `Los picos de demanda fueron a las ${horarios} con ${maxVal} pedidos cada uno.`
+          : `El pico de demanda fue a las ${horarios} con ${maxVal} pedidos.`;
       }
     }
     this.playback?.play([reply.mensaje, details].filter(Boolean).join(' '), onFinished);
@@ -299,6 +305,16 @@ export class ChatPanel {
       }
       return { nombre: dish, cantidad: '-' };
     });
+  }
+
+  getPeakSummary(demand: Record<string, number>): string | null {
+    const entries = Object.entries(demand);
+    if (!entries.length) return null;
+    const max = Math.max(...entries.map(([, v]) => v), 0);
+    if (max <= 0) return null;
+    const peaks = entries.filter(([, v]) => v === max).map(([h]) => h);
+    const joined = peaks.length > 1 ? `${peaks.slice(0, -1).join(', ')} y ${peaks[peaks.length - 1]}` : peaks[0];
+    return `${peaks.length > 1 ? 'Picos empatados' : 'Horario pico'}: ${joined} (${max} ped.)`;
   }
 
   getDemandEntries(demand: Record<string, number>): { hora: string; cantidad: number; percent: number; isPeak: boolean }[] {

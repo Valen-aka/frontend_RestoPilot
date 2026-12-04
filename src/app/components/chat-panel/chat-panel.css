@@ -162,6 +162,7 @@ button:focus-visible { outline: 2px solid var(--rp-primary); outline-offset: 2px
 .report-block { margin-block-start: 10px; padding-block-start: 8px; border-block-start: 1px solid var(--rp-outline); }
 .indicator-title { margin: 0 0 6px; font-size: .8125rem; font-weight: 700; color: var(--rp-navy); text-transform: uppercase; letter-spacing: .03em; }
 .indicator-subtitle { margin: 8px 0 4px; font-size: .75rem; font-weight: 600; color: var(--rp-muted); }
+.peak-summary { margin: 0 0 6px; font-size: .78rem; font-weight: 600; color: var(--rp-primary); }
 
 .report-table { width: 100%; border-collapse: collapse; font-size: .8125rem; margin-block: 6px; }
 .report-table th { text-align: left; font-weight: 600; color: var(--rp-muted); padding: 5px 8px; border-block-end: 1px solid var(--rp-outline); font-size: .75rem; }
