@@ -1,3 +1,4 @@
+import {paymentReportRows} from '../../../core/models/payment-report-view';
 import {ClientLoadingSkeleton} from '../../../components/client-loading-skeleton/client-loading-skeleton';
 import {Component, DestroyRef, DOCUMENT, computed, effect, inject, input, untracked} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
@@ -28,7 +29,7 @@ export class ReportesView {
  readonly validationProblem=computed(()=>this.store.state()==='invalid'?(this.draftValid()?'':!reporteDate(this.draft().fechaInicio)||!reporteDate(this.draft().fechaFin)?'Completa ambas fechas con valores válidos.':this.draft().fechaInicio>this.draft().fechaFin?'La fecha inicial no puede ser posterior a la final.':'Selecciona un tipo de reporte válido.'):this.store.problem());
  readonly title=computed(()=>this.store.state()==='empty'?'Todavía no hay datos en este período':this.store.state()==='invalid'&&!this.draftValid()?'Revisa el período':this.payments()?'Los números, claros':'Decisiones con mejores ingredientes');
  readonly demanda=computed<readonly ReporteBar[]>(()=>Object.entries(this.store.report()?.horariosMayorDemanda??{}).map(([label,value])=>({label,value})));
- readonly metodos=computed<readonly ReporteBar[]>(()=>Object.entries(this.store.report()?.estadoPagos?.metodosPagoUtilizados??{}).map(([label,value])=>({label,value})));
+ readonly metodos=computed<readonly ReporteBar[]>(()=>paymentReportRows(this.store.report()?.estadoPagos?.metodosPagoUtilizados??{}));
  readonly atenciones=computed<readonly ReporteBar[]>(()=>{const r=this.store.report();return r?.pedidosAtendidos!==null&&r?.pedidosAtendidos!==undefined&&r.reservasCompletadas!==null?[{label:'Pedidos atendidos',value:r.pedidosAtendidos},{label:'Reservas completadas',value:r.reservasCompletadas}]:[];});
  readonly platos=computed(()=>this.store.report()?.platosMasVendidos?.map((label,index)=>({index:index+1,label}))??[]);
  constructor(){effect(()=>{const p=this.params(),pagos=this.payments();this.store.session();untracked(()=>{const query={fechaInicio:p.get('fechaInicio')||'',fechaFin:p.get('fechaFin')||'',tipo:(pagos?'PAGOS':p.get('tipo')||'CONSOLIDADO') as TipoReporte};this.form.reset(query);this.store.load(query,pagos,p.has('fechaInicio')||p.has('fechaFin')||p.has('tipo'));});});}

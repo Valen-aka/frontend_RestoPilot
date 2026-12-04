@@ -1,5 +1,6 @@
+import { paymentReportRows, paymentReportSpeech } from '../../core/models/payment-report-view';
 import { AgentAvatar, AgentAvatarState, AgentAvatarVariant } from '../agent-avatar/agent-avatar';
-import { DOCUMENT, KeyValuePipe, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, ElementRef, TemplateRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -28,11 +29,12 @@ let nextPanelId = 0;
 
 @Component({
   selector: 'rp-chat-panel',
-  imports: [AgentAvatar, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, KeyValuePipe, NgTemplateOutlet],
+  imports: [AgentAvatar, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, NgTemplateOutlet],
   templateUrl: './chat-panel.html',
   styleUrl: './chat-panel.css',
 })
 export class ChatPanel {
+  readonly paymentRows = paymentReportRows;
   readonly title = input('Asistente');
   readonly avatarVariant = input<AgentAvatarVariant>('client');
   readonly greeting = input('Hola. ¿En qué puedo ayudarte?');
@@ -274,7 +276,7 @@ export class ChatPanel {
     let details = '';
     if (data?.estadoPagos) {
       const p = data.estadoPagos;
-      details = `Monto confirmado: ${this.formatMoney(p.montoTotal)}. ${p.pedidosPagados} pagados, ${p.pagosPendientes} pendientes.`;
+      details = `Monto confirmado: ${this.formatMoney(p.montoTotal)}. ${p.pedidosPagados} pagados, ${p.pagosPendientes} pendientes. ${paymentReportSpeech(p.metodosPagoUtilizados)}`;
     } else if (data?.platosMasVendidos?.length) {
       details = data.platosMasVendidos.join('. ');
     } else if (data?.pedidosAtendidos != null || data?.reservasCompletadas != null) {

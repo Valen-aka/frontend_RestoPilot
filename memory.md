@@ -14,6 +14,12 @@ Conservar aprendizajes verificables que ayuden a evitar errores repetidos en est
 
 ## Aprendizajes verificados
 
+### 2026-12-03 — Transferencia bancaria como categoría visible
+
+- La usuaria limitó la mejora a la presentación de reportes y respuestas del asistente, sin búsqueda por código de transferencia, y pidió la misma tipografía y mayúsculas que los demás métodos.
+- Usar `TRANSFERENCIA BANCARIA` en gráfica y tablas, conservar cantidades de la API y completar categorías ausentes con cero únicamente al presentar un reporte existente. No convertir cantidades de pagos en soles ni modificar el formulario de registro para resolver un ajuste visual.
+- Verificación: pruebas de `payment-report-view`, `payment-report-browser` y `docs/QA-TRANSFERENCIA-VISIBLE.md`. La revisión de capturas detecta superposición de etiquetas que el chequeo de overflow por sí solo no descubre.
+
 ### 2026-11-27 — Invocar síntesis no demuestra audio audible
 
 - Evidencia: después de corregir la suite y recibir una confirmación humana, la usuaria volvió a reportar respuestas sin sonido. La simulación solo comprobaba el texto entregado a `speak()`.
