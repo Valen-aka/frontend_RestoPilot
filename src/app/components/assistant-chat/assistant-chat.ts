@@ -553,6 +553,24 @@ export class AssistantChat {
     this.error.set('');
   }
 
+  clientQuickActions(reply: ChatReply): readonly { label: string; prompt: string }[] {
+    if (!this.client() || reply.estado !== 'CLARIFICATION_REQUIRED') return [];
+    if (reply.platos?.length || reply.pedidos?.length || reply.reservas?.length) return [];
+    const message = reply.mensaje ?? '';
+    if (/selecciona|elige/i.test(message) && /restaurante/i.test(message)) return [];
+    if (!/qué acción quieres|puedo consultar|último pedido|última reserva|agregar platos|cancelar o reprogramar/i.test(message)) return [];
+    return [
+      { label: 'Ver mi último pedido', prompt: 'Quiero ver mi último pedido' },
+      { label: 'Ver mi última reserva', prompt: 'Quiero ver mi última reserva' },
+      ...(this.selectedRestaurant()
+        ? [
+            { label: 'Platos veganos', prompt: 'Dame todas las recomendaciones de platos veganos' },
+            { label: 'Horarios de atención', prompt: '¿Cuál es el horario de atención?' },
+          ]
+        : []),
+    ];
+  }
+
   private append(message: ChatMessage): void {
     this.messages.update(messages => [...messages, message]);
   }

@@ -4,16 +4,23 @@
       @if (reply.platos?.length) {
         <div class="chat-orders" aria-label="Carta y recomendaciones">
           @for (dish of reply.platos; track dish.id) {
-            <section class="rp-card chat-order" [attr.aria-label]="dish.nombre">
-              <h4>{{ dish.nombre }}</h4>
-              @if (dish.categoria) { <p>{{ dish.categoria }}</p> }
-              @if (dish.precio != null) { <p>{{ orderMoney.format(dish.precio) }}</p> }
-              @if (dish.disponible != null) { <p>{{ dish.disponible ? 'Disponible' : 'Agotado' }}</p> }
-              @if (dish.motivo) { <p>{{ dish.motivo }}</p> }
-              <details>
+            <section class="rp-card chat-order chat-dish-card" [attr.aria-label]="dish.nombre">
+              <div class="chat-dish-head">
+                <h4>{{ dish.nombre }}</h4>
+                @if (dish.precio != null) { <span class="chat-dish-price">{{ orderMoney.format(dish.precio) }}</span> }
+              </div>
+              @if (dish.categoria || dish.disponible != null) {
+                <p class="chat-dish-meta">
+                  @if (dish.categoria) { {{ dish.categoria }} }
+                  @if (dish.categoria && dish.disponible != null) { · }
+                  @if (dish.disponible != null) { {{ dish.disponible ? 'Disponible' : 'Agotado' }} }
+                </p>
+              }
+              @if (dish.motivo) { <p class="chat-dish-note">{{ dish.motivo }}</p> }
+              <details class="chat-dish-details">
                 <summary>Ingredientes y alérgenos</summary>
-                <p>Ingredientes: {{ dish.ingredientes || 'Sin información registrada' }}</p>
-                <p>Alérgenos: {{ dish.alergenos || 'Sin información registrada' }}</p>
+                <p><strong>Ingredientes:</strong> {{ dish.ingredientes || 'Sin información registrada' }}</p>
+                <p><strong>Alérgenos:</strong> {{ dish.alergenos || 'Sin información registrada' }}</p>
               </details>
               @if (history() !== null && isLatestReply(reply) && dish.disponible && !busy()
                     && dish.restauranteId === selectedRestaurant()?.id) {
@@ -168,6 +175,13 @@
           [attr.aria-label]="'Ver pedido ' + pedidoId" (click)="onOrderLinkClick($event)">
           Ver pedido
         </a>
+      }
+      @if (clientQuickActions(reply).length && isLatestReply(reply) && !confirmation() && !busy() && !choosingRestaurant()) {
+        <div class="rp-actions chat-quick-actions" role="group" aria-label="Acciones rápidas">
+          @for (action of clientQuickActions(reply); track action.prompt) {
+            <button mat-stroked-button type="button" (click)="send(action.prompt)">{{ action.label }}</button>
+          }
+        </div>
       }
     </ng-template>
     <ng-template #adminActions let-reply>
