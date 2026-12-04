@@ -113,10 +113,11 @@ rp-chat-panel.embedded {
 
 .chat-dish-card { display: grid; gap: .35rem; padding: .625rem .75rem; }
 .chat-dish-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
-.chat-dish-head h4 { margin: 0; font-size: .95rem; }
-.chat-dish-price { font-weight: 600; white-space: nowrap; color: var(--rp-navy); font-size: .9rem; }
+.chat-dish-head h4 { margin: 0; min-width: 0; font-size: .95rem; }
+.chat-dish-price { flex-shrink: 0; font-weight: 600; white-space: nowrap; color: var(--rp-navy); font-size: .9rem; }
 .chat-dish-meta, .chat-dish-note { margin: 0; font-size: .8125rem; color: var(--rp-muted); }
 .chat-dish-details { font-size: .8125rem; }
 .chat-dish-details summary { cursor: pointer; font-weight: 500; color: var(--rp-primary); }
 .chat-dish-details p { margin: .25rem 0 0; }
 .chat-quick-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+.chat-quick-actions button { height: auto; min-height: 36px; padding-block: 6px; white-space: normal; font-size: .8125rem; }
