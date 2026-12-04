@@ -110,3 +110,163 @@ rp-chat-panel.embedded {
 .chat-order h4 { margin: 0 0 .25rem; }
 .chat-order ul { margin-block: .5rem; padding-inline-start: 1.5rem; }
 .chat-order .rp-actions { margin-top: .25rem; }
+
+.period-clarification {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--rp-outline);
+  border-radius: 12px;
+  background: var(--rp-surface-raised);
+  display: grid;
+  gap: 10px;
+}
+
+.period-help {
+  margin: 0;
+  font-size: .8125rem;
+  color: var(--rp-muted);
+}
+
+.period-bounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.period-bound-btn {
+  flex: 1 1 8.5rem;
+  min-height: 40px;
+  border: 1px solid var(--rp-outline);
+  border-radius: 8px;
+  background: var(--rp-surface);
+  color: var(--rp-navy);
+  font-weight: 600;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.period-bound-btn.is-filled {
+  border-color: #9ad5b0;
+  background: #eaf5ed;
+  color: #1e7855;
+}
+
+.period-bound-btn.is-active {
+  border-color: var(--rp-primary);
+  background: var(--rp-primary);
+  color: #fff;
+}
+
+.period-picker {
+  padding: 10px;
+  border: 1px solid var(--rp-outline);
+  border-radius: 10px;
+  background: var(--rp-surface);
+  display: grid;
+  gap: 8px;
+}
+
+.period-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: .8125rem;
+  color: var(--rp-navy);
+}
+
+.picker-grid {
+  display: grid;
+  gap: 6px;
+}
+
+.picker-grid.years {
+  grid-template-columns: repeat(auto-fit, minmax(76px, max-content));
+}
+
+.picker-grid.months {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.picker-grid.days {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.picker-cell {
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 6px;
+  border: 1px solid var(--rp-outline);
+  border-radius: 8px;
+  background: var(--rp-surface);
+  color: var(--rp-navy);
+  font: inherit;
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.picker-cell:hover:not(:disabled) {
+  border-color: var(--rp-primary);
+  background: color-mix(in srgb, var(--rp-container) 65%, white);
+}
+
+.picker-cell:focus-visible, .period-bound-btn:focus-visible {
+  outline: 2px solid var(--rp-primary);
+  outline-offset: 2px;
+}
+
+.picker-cell.is-selected {
+  border-color: var(--rp-primary);
+  background: var(--rp-primary);
+  color: #fff;
+}
+
+.picker-cell:disabled {
+  opacity: .38;
+  cursor: not-allowed;
+}
+
+.picker-cell.day-cell {
+  min-height: 34px;
+  padding: 2px 0;
+}
+
+.period-confirm-bar {
+  padding-top: 8px;
+  border-top: 1px solid var(--rp-outline);
+  display: grid;
+  gap: 8px;
+}
+
+.period-summary {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: .8125rem;
+  color: var(--rp-navy);
+}
+
+.period-error {
+  margin: 0;
+  font-size: .78rem;
+  color: var(--rp-error);
+}
+
+.period-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 400px) {
+  .picker-grid.months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

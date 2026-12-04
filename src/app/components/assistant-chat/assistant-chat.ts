@@ -118,6 +118,174 @@ export class AssistantChat {
     return this.restaurants().filter(local => this.normalize(local.nombre).includes(query));
   });
   private pendingQuestion = '';
+  private lastAdminTopic = '';
+  readonly periodYears = [2026] as const;
+  readonly periodMonths = [
+    { value: 1, short: 'Ene', name: 'Enero' },
+    { value: 2, short: 'Feb', name: 'Febrero' },
+    { value: 3, short: 'Mar', name: 'Marzo' },
+    { value: 4, short: 'Abr', name: 'Abril' },
+    { value: 5, short: 'May', name: 'Mayo' },
+    { value: 6, short: 'Jun', name: 'Junio' },
+    { value: 7, short: 'Jul', name: 'Julio' },
+    { value: 8, short: 'Ago', name: 'Agosto' },
+    { value: 9, short: 'Set', name: 'Setiembre' },
+    { value: 10, short: 'Oct', name: 'Octubre' },
+    { value: 11, short: 'Nov', name: 'Noviembre' },
+    { value: 12, short: 'Dic', name: 'Diciembre' },
+  ] as const;
+  readonly periodBound = signal<'from' | 'to' | null>(null);
+  readonly pickerStep = signal<'year' | 'month' | 'day'>('year');
+  readonly pickerYear = signal<number>(2026);
+  readonly pickerMonth = signal<number | null>(null);
+  readonly periodFrom = signal<string | null>(null);
+  readonly periodTo = signal<string | null>(null);
+  readonly pickerMonthName = computed(() =>
+    this.periodMonths.find(m => m.value === this.pickerMonth())?.name ?? '');
+  readonly pickerDays = computed(() => {
+    const month = this.pickerMonth();
+    if (!month) return [] as readonly number[];
+    const count = new Date(this.pickerYear(), month, 0).getDate();
+    return Array.from({ length: count }, (_, i) => i + 1);
+  });
+  readonly periodRangeInvalid = computed(() => {
+    const from = this.periodFrom();
+    const to = this.periodTo();
+    return Boolean(from && to && to < from);
+  });
+
+  needsPeriodClarification(reply: ChatReply): boolean {
+    if (this.client() || reply.estado !== 'CLARIFICATION_REQUIRED') return false;
+    const text = this.normalize(reply.mensaje ?? '');
+    if (/comparar|dos rangos|bloque|tramo|horas como/.test(text)) return false;
+    return /mes con su ano|fecha de inicio y fin|indica un mes|indica.*periodo/.test(text);
+  }
+
+  openPeriodBound(bound: 'from' | 'to'): void {
+    if (this.periodBound() === bound) {
+      this.periodBound.set(null);
+      return;
+    }
+    this.periodBound.set(bound);
+    this.pickerStep.set('year');
+    this.pickerYear.set(2026);
+    this.pickerMonth.set(null);
+  }
+
+  selectPickerYear(year: number): void {
+    this.pickerYear.set(year);
+    this.pickerMonth.set(null);
+    this.pickerStep.set('month');
+  }
+
+  selectPickerMonth(month: number): void {
+    if (this.isPickerMonthDisabled(month)) return;
+    this.pickerMonth.set(month);
+    this.pickerStep.set('day');
+  }
+
+  selectPickerDay(day: number): void {
+    const bound = this.periodBound();
+    const month = this.pickerMonth();
+    if (!bound || !month || this.isPickerDayDisabled(day)) return;
+    const iso = `${this.pickerYear()}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    if (bound === 'from') {
+      this.periodFrom.set(iso);
+      const currentTo = this.periodTo();
+      if (currentTo && iso > currentTo) this.periodTo.set(null);
+    } else {
+      this.periodTo.set(iso);
+    }
+    this.periodBound.set(null);
+  }
+
+  isPickerMonthDisabled(month: number): boolean {
+    if (this.periodBound() !== 'to') return false;
+    const from = this.periodFrom();
+    if (!from) return false;
+    const [fromYear, fromMonth] = from.split('-').map(Number);
+    return this.pickerYear() < fromYear || (this.pickerYear() === fromYear && month < fromMonth);
+  }
+
+  isPickerDayDisabled(day: number): boolean {
+    if (this.periodBound() !== 'to') return false;
+    const from = this.periodFrom();
+    const month = this.pickerMonth();
+    if (!from || !month) return false;
+    const iso = `${this.pickerYear()}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    return iso < from;
+  }
+
+  isPickerYearSelected(year: number): boolean {
+    const current = this.activeBoundIso();
+    return Boolean(current && Number(current.slice(0, 4)) === year);
+  }
+
+  isPickerMonthSelected(month: number): boolean {
+    const current = this.activeBoundIso();
+    return Boolean(
+      current &&
+      Number(current.slice(0, 4)) === this.pickerYear() &&
+      Number(current.slice(5, 7)) === month
+    );
+  }
+
+  isPickerDaySelected(day: number): boolean {
+    const current = this.activeBoundIso();
+    const month = this.pickerMonth();
+    if (!current || !month) return false;
+    const iso = `${this.pickerYear()}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    return current === iso;
+  }
+
+  private activeBoundIso(): string | null {
+    const bound = this.periodBound();
+    return bound === 'from' ? this.periodFrom() : bound === 'to' ? this.periodTo() : null;
+  }
+
+  private latestAdminQuestion(): string {
+    const items = this.messages();
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i];
+      const text = 'usuario' in item ? item.usuario.trim() : '';
+      if (text && !/del\s+\d{4}-\d{2}-\d{2}\s+al\s+\d{4}-\d{2}-\d{2}/i.test(text)) {
+        return text;
+      }
+    }
+    return '';
+  }
+
+  clearPeriodSelection(): void {
+    this.periodFrom.set(null);
+    this.periodTo.set(null);
+    this.periodBound.set(null);
+    this.pickerStep.set('year');
+    this.pickerMonth.set(null);
+  }
+
+  confirmPeriodRange(): void {
+    const from = this.periodFrom();
+    const to = this.periodTo();
+    if (!from || !to || this.periodRangeInvalid() || this.busy()) return;
+    const topic = (this.lastAdminTopic || this.latestAdminQuestion()).trim();
+    const normalized = this.normalize(topic);
+    let query: string;
+    if (/demanda|pico|hora|personal/.test(normalized)) {
+      query = `Horarios de mayor demanda del ${from} al ${to}`;
+    } else if (/plato|vendid|producto|ranking|carta|salid|preferencia/.test(normalized)) {
+      query = `Platos más vendidos del ${from} al ${to}`;
+    } else if (/pago|cobr|metodo|venta|ingreso|factur|recaud/.test(normalized)) {
+      query = `Estado de pagos del ${from} al ${to}`;
+    } else if (/atencion|reserv|volumen|pedido|cliente|afluencia|operaci/.test(normalized)) {
+      query = `Volumen de atención del ${from} al ${to}`;
+    } else if (topic) {
+      query = `${topic.replace(/[?.!]+$/, '')} del ${from} al ${to}`;
+    } else {
+      query = `Horarios de mayor demanda del ${from} al ${to}`;
+    }
+    this.clearPeriodSelection();
+    this.send(query);
+  }
   private normalize(value: string): string {
     return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   }
@@ -127,6 +295,8 @@ export class AssistantChat {
     this.choosingRestaurant.set(false);
     this.restaurantSearch.reset();
     this.pendingQuestion = '';
+    this.lastAdminTopic = '';
+    this.clearPeriodSelection();
     const local = this.restaurants().find(item => item.id === id);
     if (local && this.chatId() && this.history() !== null && !question) {
       this.send('Escoge ' + local.nombre);
@@ -140,6 +310,8 @@ export class AssistantChat {
     if (this.busy()) return;
     this.restaurant.setValue(null);
     this.pendingQuestion = '';
+    this.lastAdminTopic = '';
+    this.clearPeriodSelection();
     this.restaurantSearch.reset();
     this.choosingRestaurant.set(false);
   }
@@ -333,6 +505,10 @@ export class AssistantChat {
     const isClient = this.client();
     const restaurantId = isClient ? this.selectedRestaurant()?.id ?? null : this.administrativeRestaurant()!.id;
     const version = this.contextVersion;
+    if (!isClient && !/\bdel\s+\d{4}-\d{2}-\d{2}\s+al\s+\d{4}-\d{2}-\d{2}$/i.test(mensaje)) {
+      this.lastAdminTopic = mensaje;
+    }
+    this.clearPeriodSelection();
     this.selectedKitchenOrders.set([]);
     this.selectedDishes.set([]);
     this.error.set('');
@@ -596,6 +772,8 @@ export class AssistantChat {
     this.historyOpen.set(false);
     this.deletePending.set(null);
     this.pendingQuestion = '';
+    this.lastAdminTopic = '';
+    this.clearPeriodSelection();
     this.choosingRestaurant.set(false);
     this.restaurantSearch.reset();
     this.contextVersion++;
