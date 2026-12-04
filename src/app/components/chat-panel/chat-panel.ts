@@ -35,6 +35,13 @@ let nextPanelId = 0;
 })
 export class ChatPanel {
   readonly paymentRows = paymentReportRows;
+  private readonly reportDate = new Intl.DateTimeFormat('es-PE', { dateStyle: 'long', timeZone: 'UTC' });
+
+  formatReportDate(value: string): string {
+    const date = new Date(value + 'T00:00:00Z');
+    return Number.isNaN(date.getTime()) ? value : this.reportDate.format(date);
+  }
+
   readonly title = input('Asistente');
   readonly avatarVariant = input<AgentAvatarVariant>('client');
   readonly greeting = input('Hola. ¿En qué puedo ayudarte?');

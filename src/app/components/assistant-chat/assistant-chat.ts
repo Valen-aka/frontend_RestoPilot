@@ -16,7 +16,7 @@ import { AssistantClientService } from '../../core/services/assistant-client.ser
 import { clientChatErrorMessage } from '../../core/models/assistant-client-error';
 import { RestauranteResponse } from '../../core/models/catalogo-api.model';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import { filter, map, Observable, Subscription } from 'rxjs';
+import { catchError, filter, map, Observable, Subscription, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { activeClientSession, activeOperationSession, API_SESSION } from '../../core/auth/api-session';
 
@@ -340,6 +340,12 @@ export class AssistantChat {
 
   readonly error = signal('');
   readonly messages = signal<ChatMessage[]>([]);
+  private readonly administrativeChatKey = computed(() => {
+    const user = this.session();
+    const restaurant = this.administrativeRestaurant();
+    return this.client() || !user || !restaurant ? null
+      : 'restopilot.assistant.active.' + JSON.stringify([user.subject, user.role, restaurant.id]);
+  });
   readonly chatId = signal<string | null>(null);
   readonly confirmation = signal<string | null>(null);
   readonly confirmationSummary = signal<string | null>(null);
@@ -383,12 +389,23 @@ export class AssistantChat {
       const restaurant = this.client() ? null : this.administrativeRestaurant()?.id;
       if (!this.open() && !this.embedded() || !user || !environment.assistantApiUrl ||
           (!this.client() && !restaurant)) return;
+      untracked(() => {
+        if (this.chatId() || this.busy()) return;
+        const remembered = this.rememberedAdministrativeChat();
+        if (remembered) this.openSavedChat(remembered);
+      });
       const load = this.http.get<ChatSummary[]>(this.historyUrl(), this.historyOptions()).subscribe({
-        next: records => { if (Array.isArray(records)) this.history.set(records); },
+        next: records => {
+          if (!Array.isArray(records)) return;
+          this.history.update(current => [
+            ...(current ?? []).filter(record => !records.some(saved => saved.id === record.id)),
+            ...records,
+          ]);
+        },
         error: (failure: HttpErrorResponse) => {
           if (failure.status === 404 || (failure.status === 503 && failure.error?.codigo === 'CONVERSACION')) {
             this.history.set(null);
-          } else if (this.chatId()) {
+          } else if (this.chatId() && !this.busy()) {
             this.historyFailure(failure);
           }
         },
@@ -497,17 +514,28 @@ export class AssistantChat {
     this.error.set('');
     this.busy.set(true);
     this.append({ usuario: mensaje });
-    const hasHistory = this.history() !== null;
+    const hasHistory = !isClient || this.history() !== null;
+    const conversationId = this.chatId();
+    const options = { headers: { Authorization: 'Bearer ' + user.accessToken }, timeout: CHAT_TIMEOUT_MS };
+    const body = { mensaje, restauranteId: restaurantId, ...(conversationId ? { conversacionId: conversationId } : {}) };
+    const sendAdministrativeTurn = () => this.http.post<ChatTurn>(this.historyUrl('/mensajes'), body, options);
     let turn: ChatTurn | undefined;
-    const response: Observable<ChatReply> = hasHistory
-      ? this.http.post<ChatTurn>(this.historyUrl('/mensajes'), { mensaje, restauranteId: restaurantId }, {
-          ...this.historyOptions(), params: this.chatId() ? { conversacionId: this.chatId()! } : {},
-        }).pipe(map(result => { turn = result; return result.respuesta; }))
-      : isClient ? this.clientApi.send({ mensaje, restauranteId: restaurantId })
-      : this.http.post<ChatReply>(environment.assistantApiUrl + '/admin/chat',
-      { mensaje, restauranteId: restaurantId },
-      { headers: { Authorization: 'Bearer ' + user.accessToken }, timeout: CHAT_TIMEOUT_MS },
-    );
+    const response: Observable<ChatReply> = !hasHistory
+      ? this.clientApi.send({ mensaje, restauranteId: restaurantId })
+      : (isClient
+          ? this.http.post<ChatTurn>(this.historyUrl('/mensajes'), { mensaje, restauranteId: restaurantId }, {
+              ...options, params: conversationId ? { conversacionId: conversationId } : {},
+            })
+          : sendAdministrativeTurn().pipe(catchError((failure: unknown) => {
+              if (failure instanceof HttpErrorResponse && failure.status === 400 &&
+                  failure.error?.codigo === 'CONVERSACION' &&
+                  typeof failure.error?.mensaje === 'string' &&
+                  /no coincide entre el cuerpo y la consulta/i.test(failure.error.mensaje)) {
+                return sendAdministrativeTurn();
+              }
+              return throwError(() => failure);
+            })))
+        .pipe(map(result => { turn = result; return result.respuesta; }));
     this.request = response.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: reply => {
         if (this.session() !== user || version !== this.contextVersion || this.client() !== isClient) return;
@@ -517,6 +545,7 @@ export class AssistantChat {
           const existing = this.chatId();
           if (!existing) {
             this.chatId.set(turn.conversacionId);
+            this.rememberAdministrativeChat(turn.conversacionId);
             this.history.update(history => [
               { id: turn!.conversacionId, titulo: Array.from(mensaje).slice(0, 75).join(''), actualizadoEn: new Date().toISOString() },
               ...(history ?? []),
@@ -549,30 +578,16 @@ export class AssistantChat {
           return;
         }
         if (hasHistory && failure instanceof HttpErrorResponse) {
-          this.messages.update(messages => messages.slice(0, -1));
+          if (conversationId && this.invalidConversation(failure)) {
+            this.invalidateConversation(conversationId, failure);
+          } else {
+            this.messages.update(messages => messages.slice(0, -1));
+            this.error.set(failure.error?.mensaje ?? clientChatErrorMessage(failure));
+          }
           this.draft.setValue(mensaje);
-          this.error.set(failure.error?.mensaje ?? clientChatErrorMessage(failure));
           return;
         }
-        if (isClient) {
-          this.error.set(clientChatErrorMessage(failure));
-          return;
-        }
-        const status = failure instanceof HttpErrorResponse ? failure.status : 0;
-        if (status === 401) {
-          this.error.set('El asistente rechazó la autenticación de esta sesión (401). Tu sesión en RestoPilot sigue activa.');
-        } else if (status === 403) {
-          this.error.set('Tu cuenta no tiene permiso para consultar el restaurante desde el asistente (403).');
-        } else if (status === 0 && failure instanceof HttpErrorResponse &&
-          (failure.error?.name === 'TimeoutError' || failure.error?.type === 'timeout')) {
-          this.error.set('La consulta superó un minuto. Puedes volver a enviar el mensaje.');
-        } else if (status === 502) {
-          this.error.set('Gemini no pudo completar la consulta. Puedes volver a enviar el mensaje.');
-        } else if (status === 503) {
-          this.error.set('El proveedor de IA está deshabilitado en el servidor.');
-        } else {
-          this.error.set('El asistente no está disponible. Inténtalo de nuevo.');
-        }
+        this.error.set(clientChatErrorMessage(failure));
       },
     });
   }
@@ -606,6 +621,38 @@ export class AssistantChat {
     };
   }
 
+  private rememberedAdministrativeChat(): string | null {
+    const key = this.administrativeChatKey();
+    try {
+      return key ? this.browser?.sessionStorage.getItem(key) ?? null : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private rememberAdministrativeChat(id: string | null): void {
+    const key = this.administrativeChatKey();
+    if (!key) return;
+    try {
+      if (id) this.browser?.sessionStorage.setItem(key, id);
+      else this.browser?.sessionStorage.removeItem(key);
+    } catch {
+      // The history list remains available if browser storage is blocked.
+    }
+  }
+
+  private invalidConversation(failure: HttpErrorResponse): boolean {
+    return failure.status === 403 || failure.status === 404;
+  }
+
+  private invalidateConversation(id: string, failure: HttpErrorResponse): void {
+    this.clearConversation();
+    this.rememberAdministrativeChat(null);
+    this.history.update(records => records?.filter(record => record.id !== id) ?? null);
+    this.error.set((failure.error?.mensaje ?? 'No se pudo abrir esta conversación.') +
+      ' Selecciona «Nuevo chat» o envía un mensaje para iniciar otra conversación.');
+  }
+
   openSavedChat(id: string): void {
     if (this.busy()) return;
     this.clearConversation();
@@ -615,6 +662,7 @@ export class AssistantChat {
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: saved => {
           this.chatId.set(saved.resumen.id);
+          this.rememberAdministrativeChat(saved.resumen.id);
           this.restoreRestaurant(saved.restauranteId ?? null);
           this.confirmation.set(saved.confirmacion ?? null);
           this.confirmationSummary.set(saved.resumenConfirmacion ?? null);
@@ -622,7 +670,10 @@ export class AssistantChat {
             message.asistente ? [{ asistente: message.asistente }] : message.usuario ? [{ usuario: message.usuario }] : []));
           this.busy.set(false);
         },
-        error: failure => this.historyFailure(failure),
+        error: failure => {
+          if (this.invalidConversation(failure)) this.invalidateConversation(id, failure);
+          else this.historyFailure(failure);
+        },
       });
   }
 
@@ -635,6 +686,7 @@ export class AssistantChat {
           this.history.update(records => records?.filter(record => record.id !== id) ?? null);
           this.deletePending.set(null);
           if (this.chatId() === id) {
+            this.rememberAdministrativeChat(null);
             this.clearConversation();
             this.draft.reset();
           }
@@ -704,6 +756,7 @@ export class AssistantChat {
 
   resetConversation(): void {
     if (this.busy()) return;
+    this.rememberAdministrativeChat(null);
     this.clearConversation();
     this.restoreRestaurant(null);
     this.draft.reset();

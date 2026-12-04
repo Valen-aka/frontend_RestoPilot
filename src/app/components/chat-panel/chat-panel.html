@@ -80,7 +80,9 @@
               }
               <p class="reply-text">{{ message.asistente.mensaje }}</p>
               @if (message.asistente.datos; as data) {
-                <p class="period">Período consultado: {{ data.fechaInicio }} a {{ data.fechaFin }}</p>
+                @if (data.fechaInicio && data.fechaFin) {
+                  <p class="period">Período consultado: {{ formatReportDate(data.fechaInicio) }} a {{ formatReportDate(data.fechaFin) }}</p>
+                }
 
                 @if (data.platosMasVendidos; as dishes) {
                   @if (dishes.length) {
