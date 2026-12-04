@@ -529,7 +529,11 @@
                 @case ('year') {
                   <div class="picker-grid years">
                     @for (year of periodYears; track year) {
-                      <button mat-stroked-button type="button" class="picker-cell" (click)="selectPickerYear(year)">
+                      <button
+                        type="button"
+                        class="picker-cell"
+                        [class.is-selected]="isPickerYearSelected(year)"
+                        (click)="selectPickerYear(year)">
                         {{ year }}
                       </button>
                     }
@@ -538,7 +542,12 @@
                 @case ('month') {
                   <div class="picker-grid months">
                     @for (month of periodMonths; track month.value) {
-                      <button mat-stroked-button type="button" class="picker-cell" (click)="selectPickerMonth(month.value)">
+                      <button
+                        type="button"
+                        class="picker-cell"
+                        [class.is-selected]="isPickerMonthSelected(month.value)"
+                        [disabled]="isPickerMonthDisabled(month.value)"
+                        (click)="selectPickerMonth(month.value)">
                         {{ month.short }}
                       </button>
                     }
@@ -547,7 +556,12 @@
                 @case ('day') {
                   <div class="picker-grid days">
                     @for (day of pickerDays(); track day) {
-                      <button mat-stroked-button type="button" class="picker-cell day-cell" (click)="selectPickerDay(day)">
+                      <button
+                        type="button"
+                        class="picker-cell day-cell"
+                        [class.is-selected]="isPickerDaySelected(day)"
+                        [disabled]="isPickerDayDisabled(day)"
+                        (click)="selectPickerDay(day)">
                         {{ day }}
                       </button>
                     }

@@ -284,14 +284,16 @@ export class ChatPanel {
     } else if (data?.horariosMayorDemanda) {
       const entries = Object.entries(data.horariosMayorDemanda);
       if (entries.length) {
-        const maxVal = Math.max(...entries.map(([, v]) => v));
-        const peaks = entries.filter(([, v]) => v === maxVal).map(([h]) => h);
-        const horarios = peaks.length > 1
-          ? `${peaks.slice(0, -1).join(', ')} y ${peaks[peaks.length - 1]}`
-          : peaks[0];
-        details = peaks.length > 1
-          ? `Los picos de demanda fueron a las ${horarios} con ${maxVal} pedidos cada uno.`
-          : `El pico de demanda fue a las ${horarios} con ${maxVal} pedidos.`;
+        const maxVal = Math.max(...entries.map(([, v]) => v), 0);
+        if (maxVal > 0) {
+          const peaks = entries.filter(([, v]) => v === maxVal).map(([h]) => h);
+          const horarios = peaks.length > 1
+            ? `${peaks.slice(0, -1).join(', ')} y ${peaks[peaks.length - 1]}`
+            : peaks[0];
+          details = peaks.length > 1
+            ? `Los picos de demanda fueron a las ${horarios} con ${maxVal} pedidos cada uno.`
+            : `El pico de demanda fue a las ${horarios} con ${maxVal} pedidos.`;
+        }
       }
     }
     this.playback?.play([reply.mensaje, details].filter(Boolean).join(' '), onFinished);

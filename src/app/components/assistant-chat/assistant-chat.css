@@ -196,14 +196,44 @@ rp-chat-panel.embedded {
 .picker-cell {
   min-width: 0;
   min-height: 36px;
-  padding: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--rp-outline);
+  border-radius: 8px;
+  background: var(--rp-surface);
+  color: var(--rp-navy);
+  font: inherit;
   font-size: .8125rem;
+  font-weight: 600;
   line-height: 1.1;
+  text-align: center;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.picker-cell:hover:not(:disabled) {
+  border-color: var(--rp-primary);
+  background: color-mix(in srgb, var(--rp-container) 65%, white);
+}
+
+.picker-cell:focus-visible, .period-bound-btn:focus-visible {
+  outline: 2px solid var(--rp-primary);
+  outline-offset: 2px;
+}
+
+.picker-cell.is-selected {
+  border-color: var(--rp-primary);
+  background: var(--rp-primary);
+  color: #fff;
+}
+
+.picker-cell:disabled {
+  opacity: .38;
+  cursor: not-allowed;
 }
 
 .picker-cell.day-cell {
   min-height: 34px;
-  padding: 2px;
+  padding: 2px 0;
 }
 
 .period-confirm-bar {
